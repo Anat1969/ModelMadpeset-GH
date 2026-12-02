@@ -5,9 +5,9 @@
 פלט: STL בינארי בשתי גרסאות, תבליט רציף ומדרגות שכבה, וקובץ JSON עם הפרמטרים.
 
 הנוסחה (פירוט ב-topo/SCALE.md):
-  קנה מידה אופקי  S = 1:2,000,000      -> 1 מ"מ במודל = 2 ק"מ
-  רשת הדגימה      0.5 מ"מ              -> תא אחד = 1 ק"מ בשטח
-  גובה            k = 0.01 מ"מ למטר    -> 1 מ"מ = 100 מ', הגזמה אנכית x20
+  קנה מידה אופקי  S = 1:1,350,000 באלכסון על פלטה של 250 מ"מ (ברירת מחדל ישרה: 1:2,000,000)
+  רשת הדגימה      0.5 מ"מ, כמעט רוחב נחיר
+  גובה            k = 0.01 מ"מ למטר    -> 1 מ"מ = 100 מ' = 5 שכבות של 0.2
   z(h) = base + (h - h_min) * k
 """
 import io, json, math, struct, sys, urllib.request, os
@@ -25,6 +25,8 @@ H_MIN = -430.0             # ים המלח, הנקודה היבשתית הנמו
 CONTOUR_M = 100            # מרווח קווי גובה בגרסת השכבות
 LAYER_MM = 0.2             # גובה שכבת הדפסה
 ZOOM = 9
+ROTATE_DEG = 0.0           # סיבוב על הפלטה
+OUT_NAME = None
 
 OUT = Path(__file__).resolve().parent.parent / "models"
 CACHE = Path(os.environ.get("TOPO_CACHE", "/tmp/terrarium"))
@@ -166,8 +168,7 @@ def mesh_relief(h):
 # ---------- גבולות ----------
 BORDERS = Path(__file__).resolve().parent / "borders.geojson"
 REGIONS = {
-    "borders": ("ISR", "PSX"),   # מהים עד הירדן, כולל יהודה ושומרון, עזה ורמת הגולן
-    "israel": ("ISR",),          # הפוליגון של ישראל ב-Natural Earth: כולל את רמת הגולן, בלי יהודה ושומרון ועזה
+    "borders": ("ISR", "PSX"),   # ארץ ישראל: מהים עד הירדן, כולל יהודה, שומרון, עזה, רמת הגולן והחרמון
 }
 
 
@@ -404,9 +405,20 @@ def main(region="rect"):
     print(json.dumps(meta, ensure_ascii=False, indent=1))
 
 
+def rotate(tris):
+    """סיבוב סביב ציר Z, להצבה באלכסון על הפלטה. אותה פעולה לכל קודקוד, ולכן הרשת נשארת אטומה."""
+    if not ROTATE_DEG:
+        return tris
+    t = math.radians(ROTATE_DEG)
+    x, y = tris[..., 0].copy(), tris[..., 1].copy()
+    tris[..., 0] = x * math.cos(t) - y * math.sin(t)
+    tris[..., 1] = x * math.sin(t) + y * math.cos(t)
+    return tris
+
+
 def main_masked(region, h, mask, added, g):
     ny, nx = h.shape
-    name = {"borders": "ארץ ישראל לפי גבולות: מהים עד הירדן ורמת הגולן", "israel": "מדינת ישראל, בלי יהודה ושומרון ועזה"}[region]
+    name = "ארץ ישראל לפי גבולות: מהים עד הירדן, יהודה, שומרון, עזה, רמת הגולן והחרמון"
     h = np.where(mask, np.maximum(h, H_MIN), 0.0)
     hm = h[mask]
     meta = dict(name=name, region=region, borders="Natural Earth 10m admin 0 (%s)" % ", ".join(REGIONS[region]),
@@ -418,18 +430,29 @@ def main_masked(region, h, mask, added, g):
     ys, xs = np.nonzero(mask)
     meta["size_mm"] = [round((xs.max() - xs.min() + 1) * CELL_MM, 1), round((ys.max() - ys.min() + 1) * CELL_MM, 1),
                        round(float(z_of(hm.max())), 1)]
-    t = mesh_relief_masked(h, mask)
-    meta["relief_triangles"] = write_stl(OUT / f"{region}-relief.stl", t, f"{region} relief 1:2,000,000 VE20")
+    out = OUT_NAME or region
+    t = rotate(mesh_relief_masked(h, mask))
+    meta["rotate_deg"] = ROTATE_DEG
+    meta["relief_triangles"] = write_stl(OUT / f"{out}-relief.stl", t, f"{out} relief 1:{SCALE}")
     lv = np.ceil(np.maximum(h, H_MIN + 1) / CONTOUR_M) * CONTOUR_M
     z = np.where(mask, np.round(z_of(lv) / LAYER_MM) * LAYER_MM, 0.0)
     z, fixed = fix_saddles(z)
     meta["saddle_cells_raised"] = fixed
-    meta["terraced_triangles"] = write_stl(OUT / f"{region}-terraced.stl", mesh_terraced(z), f"{region} terraced 100m")
+    t = rotate(mesh_terraced(z))
+    meta["terraced_triangles"] = write_stl(OUT / f"{out}-terraced.stl", t, f"{out} terraced 100m")
     meta["terrace_count"] = len(set(np.round(z[z > 0], 2).tolist()))
-    (OUT / f"{region}.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2))
+    meta["footprint_mm"] = [round(float(np.ptp(t[..., 0])), 1), round(float(np.ptp(t[..., 1])), 1)]
+    (OUT / f"{out}.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2))
     print(json.dumps(meta, ensure_ascii=False, indent=1))
 
 
 if __name__ == "__main__":
-    # rect: מלבן פיזי. borders: לפי גבולות, מהים עד הירדן ורמת הגולן. israel: בלי יהודה ושומרון ועזה.
-    main(sys.argv[1] if len(sys.argv) > 1 else "rect")
+    import argparse
+    ap = argparse.ArgumentParser(description="מפה טופוגרפית של ארץ ישראל להדפסה")
+    ap.add_argument("region", nargs="?", default="borders", choices=["rect", "borders"])
+    ap.add_argument("--scale", type=int, default=SCALE, help="המכנה של קנה המידה, למשל 1350000")
+    ap.add_argument("--rotate", type=float, default=0.0, help="סיבוב על הפלטה במעלות, למשל -34.5")
+    ap.add_argument("--name", default=None, help="שם קובצי הפלט")
+    a = ap.parse_args()
+    SCALE, ROTATE_DEG, OUT_NAME = a.scale, a.rotate, a.name
+    main(a.region)

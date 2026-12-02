@@ -3,11 +3,12 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { analyze, estimate } from "./analyze.js";
 import { Library, BUILTIN } from "./library.js";
 
-const VERSION = "1.1 · 02.12.2026";
+const VERSION = "1.2 · 02.12.2026";
 const $ = (id) => document.getElementById(id);
 const fmt = (x, d = 1) => Number(x).toLocaleString("he-IL", { maximumFractionDigits: d, minimumFractionDigits: d });
 
 const PRINTERS = [
+  { id: "p250", name: "פלטה 250 × 250 מ\"מ", w: 250, d: 250, h: 250 },
   { id: "bambu", name: "Bambu Lab X1 / P1 / A1", w: 256, d: 256, h: 256 },
   { id: "mk4", name: "Prusa MK4", w: 250, d: 210, h: 220 },
   { id: "ender3", name: "Creality Ender 3", w: 220, d: 220, h: 250 },
@@ -436,7 +437,7 @@ async function openBuiltin(file) {
   folderId = BUILTIN; await refreshLibrary();
   openBuffer(await lib.load(f), f.name, f.format, { libId: f.id });
 }
-$("demoBtn").addEventListener("click", () => openBuiltin("builtin:borders-terraced.stl"));
+$("demoBtn").addEventListener("click", () => openBuiltin("builtin:eretz-diagonal-terraced.stl"));
 
 (async () => {
   const mode = await lib.init();

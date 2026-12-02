@@ -1,0 +1,35 @@
+{
+  "name": "ארץ ישראל לפי גבולות: מהים עד הירדן, יהודה, שומרון, עזה, רמת הגולן והחרמון",
+  "region": "borders",
+  "borders": "Natural Earth 10m admin 0 (ISR, PSX)",
+  "source": "AWS Terrain Tiles (Terrarium, SRTM/ETOPO1), zoom 9",
+  "bbox": {
+    "lat_min": 29.48,
+    "lat_max": 33.417,
+    "lon_min": 34.19,
+    "lon_max": 35.898
+  },
+  "scale": "1:1,350,000",
+  "cell_mm": 0.5,
+  "mm_per_100m": 1.0,
+  "vertical_exaggeration": 13.5,
+  "base_mm": 2.0,
+  "h_min_m": -430.0,
+  "h_max_m": 2309.614881300834,
+  "area_km2": 28046,
+  "mask_cells_added": 2,
+  "size_mm": [
+    118.5,
+    320.5,
+    29.4
+  ],
+  "rotate_deg": -34.5,
+  "relief_triangles": 250064,
+  "saddle_cells_raised": 680,
+  "terraced_triangles": 305526,
+  "terrace_count": 29,
+  "footprint_mm": [
+    236.1,
+    234.8
+  ]
+}
