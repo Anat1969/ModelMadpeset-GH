@@ -3,7 +3,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { analyze, estimate } from "./analyze.js";
 import { Library, BUILTIN } from "./library.js";
 
-const VERSION = "1.0 · 02.12.2026";
+const VERSION = "1.1 · 02.12.2026";
 const $ = (id) => document.getElementById(id);
 const fmt = (x, d = 1) => Number(x).toLocaleString("he-IL", { maximumFractionDigits: d, minimumFractionDigits: d });
 
@@ -432,11 +432,11 @@ function toast(msg, ms = 2200) {
 // ---------- אתחול ----------
 async function openBuiltin(file) {
   const files = await lib.files(BUILTIN);
-  const f = files.find((x) => x.id === file) || files[1] || files[0];
+  const f = files.find((x) => x.id === file) || files[0];
   folderId = BUILTIN; await refreshLibrary();
   openBuffer(await lib.load(f), f.name, f.format, { libId: f.id });
 }
-$("demoBtn").addEventListener("click", () => openBuiltin("builtin:israel-terraced.stl"));
+$("demoBtn").addEventListener("click", () => openBuiltin("builtin:borders-terraced.stl"));
 
 (async () => {
   const mode = await lib.init();

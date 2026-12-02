@@ -101,7 +101,7 @@ def build_grid():
         sea = g
     h = np.where(sea, 0.0, h)
     h = np.maximum(h, H_MIN)
-    return h, sea, dict(nx=nx, ny=ny, w_km=w_km, h_km=h_km, cell_km=cell_km)
+    return h, sea, dict(nx=nx, ny=ny, w_km=w_km, h_km=h_km, cell_km=cell_km, LON=LON, LAT=LAT)
 
 
 def z_of(h):
@@ -163,6 +163,102 @@ def mesh_relief(h):
     return np.concatenate([top, np.array(walls), np.array(bottom_fan(nx, ny, c))])
 
 
+# ---------- גבולות ----------
+BORDERS = Path(__file__).resolve().parent / "borders.geojson"
+REGIONS = {
+    "borders": ("ISR", "PSX"),   # מהים עד הירדן, כולל יהודה ושומרון, עזה ורמת הגולן
+    "israel": ("ISR",),          # הפוליגון של ישראל ב-Natural Earth: כולל את רמת הגולן, בלי יהודה ושומרון ועזה
+}
+
+
+def load_rings(region):
+    d = json.loads(BORDERS.read_text())
+    rings = []
+    for f in d["features"]:
+        if f["properties"]["id"] not in REGIONS[region]:
+            continue
+        g = f["geometry"]
+        polys = g["coordinates"] if g["type"] == "MultiPolygon" else [g["coordinates"]]
+        rings += [np.array(pl[0]) for pl in polys]
+    return rings
+
+
+def inside(LON, LAT, rings):
+    """זוגי־אי זוגי (ray casting), מוקטר על כל הרשת."""
+    m = np.zeros(LON.shape, bool)
+    for r in rings:
+        x1, y1 = r[:, 0], r[:, 1]
+        x2, y2 = np.roll(x1, 1), np.roll(y1, 1)
+        for a, b, c, d in zip(x1, y1, x2, y2):
+            if b == d:
+                continue
+            cross = ((b > LAT) != (d > LAT)) & (LON < (c - a) * (LAT - b) / (d - b) + a)
+            m ^= cross
+    return m
+
+
+def fix_mask_saddles(mask):
+    """שני תאים מלאים באלכסון ושניים ריקים: נוגעים רק בנקודה. ממלאים תא אחד כדי שהגוף יהיה רציף ואטום."""
+    ny, nx = mask.shape
+    added = 0
+    while True:
+        M = np.pad(mask, 1)
+        a, b, c, d = M[:-1, :-1], M[:-1, 1:], M[1:, :-1], M[1:, 1:]
+        sad = (a & d & ~b & ~c) | (b & c & ~a & ~d)
+        js, is_ = np.nonzero(sad)
+        if not len(js):
+            return mask, added
+        for j, i in zip(js, is_):
+            for q in ((j, i + 1), (j + 1, i), (j, i), (j + 1, i + 1)):
+                if 1 <= q[0] <= ny and 1 <= q[1] <= nx and not mask[q[0] - 1, q[1] - 1]:
+                    mask[q[0] - 1, q[1] - 1] = True
+                    added += 1
+                    break
+        # חוזרים לבדוק: מילוי יכול ליצור פינה חדשה
+
+
+def mesh_relief_masked(h, mask):
+    """תבליט רציף בתוך מתאר: פני שטח משותפים לקודקודים, קירות אנכיים לאורך הגבול, קרקעית לכל תא."""
+    ny, nx = h.shape
+    c = CELL_MM
+    M = np.pad(mask, 1).astype(float)
+    P = np.pad(np.where(mask, h, 0.0), 1)
+    cnt = M[:-1, :-1] + M[1:, :-1] + M[:-1, 1:] + M[1:, 1:]
+    sm = P[:-1, :-1] + P[1:, :-1] + P[:-1, 1:] + P[1:, 1:]
+    hv = np.divide(sm, cnt, out=np.zeros_like(sm), where=cnt > 0)
+    Z = z_of(hv)
+    X, Y = np.meshgrid(np.arange(nx + 1) * c, np.arange(ny + 1) * c)
+    V = np.stack([X, Y, Z], -1)
+    V0 = np.stack([X, Y, np.zeros_like(Z)], -1)
+    a, b, d, e = V[:-1, :-1], V[:-1, 1:], V[1:, :-1], V[1:, 1:]
+    a0, b0, d0, e0 = V0[:-1, :-1], V0[:-1, 1:], V0[1:, :-1], V0[1:, 1:]
+    m = mask
+    parts = [np.stack([a, b, e], -2)[m], np.stack([a, e, d], -2)[m],
+             np.stack([a0, e0, b0], -2)[m], np.stack([a0, d0, e0], -2)[m]]
+    walls = []
+    Mb = np.pad(mask, 1)
+    def quad(p, q, outward):
+        (i1, j1), (i2, j2) = p, q
+        P1b, P2b = V0[j1, i1], V0[j2, i2]
+        P1t, P2t = V[j1, i1], V[j2, i2]
+        t = [[P1b, P2b, P2t], [P1b, P2t, P1t]]
+        return t if outward else [[x[0], x[2], x[1]] for x in t]
+    # קצוות אופקיים: בין תא (j-1,i) לתא (j,i). ברירת המחדל פונה ל-y-
+    for j in range(ny + 1):
+        for i in range(nx):
+            below, above = Mb[j, i + 1], Mb[j + 1, i + 1]
+            if below != above:
+                walls += quad((i, j), (i + 1, j), outward=above)
+    # קצוות אנכיים: בין תא (j,i-1) לתא (j,i). ברירת המחדל פונה ל-x+
+    for i in range(nx + 1):
+        for j in range(ny):
+            left, right = Mb[j + 1, i], Mb[j + 1, i + 1]
+            if left != right:
+                walls += quad((i, j), (i, j + 1), outward=left)
+    parts.append(np.array(walls))
+    return np.concatenate([p.reshape(-1, 3, 3) for p in parts])
+
+
 def fix_saddles(z):
     """פינת שחמט: שני תאים גבוהים באלכסון ושני נמוכים. הקצה האנכי בפינה משותף לארבעה קירות,
     וזו רשת לא־יריעתית. מעלים את הגבוה מבין הנמוכים לגובה הנמוך מבין הגבוהים, עד שאין כאלה."""
@@ -210,6 +306,8 @@ def mesh_terraced(level_mm):
     for j in range(ny):
         for i in range(nx):
             z = level_mm[j, i]
+            if z <= 0:
+                continue  # תא ריק: מחוץ לגבול
             a = (Xs[i], Ys[j], z); b = (Xs[i + 1], Ys[j], z)
             d = (Xs[i], Ys[j + 1], z); e = (Xs[i + 1], Ys[j + 1], z)
             tris += [[a, b, e], [a, e, d]]
@@ -249,13 +347,30 @@ def mesh_terraced(level_mm):
             hi, lo = max(left, right), min(left, right)
             # v1->v2 בכיוון +y: שמאל = -x. הנמוך משמאל => נורמל -x
             tris += wall((i, j), (i, j + 1), hi, lo, outward=(left > right))
-    tris += bottom_fan(nx, ny, c)
+    if (level_mm > 0).all():
+        tris += bottom_fan(nx, ny, c)
+    else:  # מתאר לא מלבני: קרקעית לכל תא מלא
+        for j, i in zip(*np.nonzero(level_mm > 0)):
+            a = (Xs[i], Ys[j], 0); b = (Xs[i + 1], Ys[j], 0)
+            d = (Xs[i], Ys[j + 1], 0); e = (Xs[i + 1], Ys[j + 1], 0)
+            tris += [[a, e, b], [a, d, e]]
     return np.array(tris)
 
 
-def main():
+def main(region="rect"):
+    global BBOX
+    mask = None
+    if region != "rect":
+        rings = load_rings(region)
+        pts = np.vstack(rings)
+        BBOX = dict(lat_min=round(pts[:, 1].min() - 0.01, 3), lat_max=round(pts[:, 1].max() + 0.01, 3),
+                    lon_min=round(pts[:, 0].min() - 0.01, 3), lon_max=round(pts[:, 0].max() + 0.01, 3))
     h, sea, g = build_grid()
     ny, nx = h.shape
+    if region != "rect":
+        mask = inside(g["LON"], g["LAT"], rings) & ~sea
+        mask, added = fix_mask_saddles(mask)
+        return main_masked(region, h, mask, added, g)
     print(f"grid {nx}x{ny}, h {h.min():.0f}..{h.max():.0f} m")
     OUT.mkdir(exist_ok=True)
     meta = dict(
@@ -289,5 +404,32 @@ def main():
     print(json.dumps(meta, ensure_ascii=False, indent=1))
 
 
+def main_masked(region, h, mask, added, g):
+    ny, nx = h.shape
+    name = {"borders": "ארץ ישראל לפי גבולות: מהים עד הירדן ורמת הגולן", "israel": "מדינת ישראל, בלי יהודה ושומרון ועזה"}[region]
+    h = np.where(mask, np.maximum(h, H_MIN), 0.0)
+    hm = h[mask]
+    meta = dict(name=name, region=region, borders="Natural Earth 10m admin 0 (%s)" % ", ".join(REGIONS[region]),
+                source="AWS Terrain Tiles (Terrarium, SRTM/ETOPO1), zoom %d" % ZOOM, bbox=BBOX,
+                scale=f"1:{SCALE:,}", cell_mm=CELL_MM, mm_per_100m=K_MM_PER_M * 100,
+                vertical_exaggeration=K_MM_PER_M * SCALE / 1000, base_mm=BASE_MM,
+                h_min_m=float(hm.min()), h_max_m=float(hm.max()), area_km2=int(mask.sum() * g["cell_km"] ** 2),
+                mask_cells_added=added)
+    ys, xs = np.nonzero(mask)
+    meta["size_mm"] = [round((xs.max() - xs.min() + 1) * CELL_MM, 1), round((ys.max() - ys.min() + 1) * CELL_MM, 1),
+                       round(float(z_of(hm.max())), 1)]
+    t = mesh_relief_masked(h, mask)
+    meta["relief_triangles"] = write_stl(OUT / f"{region}-relief.stl", t, f"{region} relief 1:2,000,000 VE20")
+    lv = np.ceil(np.maximum(h, H_MIN + 1) / CONTOUR_M) * CONTOUR_M
+    z = np.where(mask, np.round(z_of(lv) / LAYER_MM) * LAYER_MM, 0.0)
+    z, fixed = fix_saddles(z)
+    meta["saddle_cells_raised"] = fixed
+    meta["terraced_triangles"] = write_stl(OUT / f"{region}-terraced.stl", mesh_terraced(z), f"{region} terraced 100m")
+    meta["terrace_count"] = len(set(np.round(z[z > 0], 2).tolist()))
+    (OUT / f"{region}.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2))
+    print(json.dumps(meta, ensure_ascii=False, indent=1))
+
+
 if __name__ == "__main__":
-    main()
+    # rect: מלבן פיזי. borders: לפי גבולות, מהים עד הירדן ורמת הגולן. israel: בלי יהודה ושומרון ועזה.
+    main(sys.argv[1] if len(sys.argv) > 1 else "rect")

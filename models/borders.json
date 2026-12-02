@@ -1,0 +1,30 @@
+{
+  "name": "ארץ ישראל לפי גבולות: מהים עד הירדן ורמת הגולן",
+  "region": "borders",
+  "borders": "Natural Earth 10m admin 0 (ISR, PSX)",
+  "source": "AWS Terrain Tiles (Terrarium, SRTM/ETOPO1), zoom 9",
+  "bbox": {
+    "lat_min": 29.48,
+    "lat_max": 33.417,
+    "lon_min": 34.19,
+    "lon_max": 35.898
+  },
+  "scale": "1:2,000,000",
+  "cell_mm": 0.5,
+  "mm_per_100m": 1.0,
+  "vertical_exaggeration": 20.0,
+  "base_mm": 2.0,
+  "h_min_m": -430.0,
+  "h_max_m": 2313.7891791789107,
+  "area_km2": 28049,
+  "mask_cells_added": 4,
+  "size_mm": [
+    80.0,
+    216.5,
+    29.4
+  ],
+  "relief_triangles": 114772,
+  "saddle_cells_raised": 418,
+  "terraced_triangles": 146448,
+  "terrace_count": 28
+}
