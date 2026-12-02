@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>מדפסת: בקרה לפני הדפסה</title>
+<meta name="description" content="מעלים קובץ להדפסה תלת־ממדית, רואים בדיוק מה יודפס, שכבה אחרי שכבה, ושומרים בספרייה.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800&display=swap">
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M4 24l8-10 5 6 4-4 7 8z' fill='%23111'/%3E%3C/svg%3E">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<header class="bar">
+  <a class="brand" href="./" title="חזרה לבית">מדפסת<span>בקרה לפני הדפסה</span></a>
+  <div class="bar-mid" id="fileTitle">אין קובץ פתוח</div>
+  <div class="bar-end">
+    <span class="cloud" id="cloudState" title="איפה נשמרת הספרייה">בודק חיבור…</span>
+    <button class="sq" id="menuBtn" aria-label="תפריט" title="תפריט">
+      <svg viewBox="0 0 24 24" width="22" height="22"><path d="M3 18l6-8 4 5 3-3 5 6z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+    </button>
+    <div class="menu" id="menu" hidden>
+      <button data-act="open">פתיחת קובץ מהמחשב</button>
+      <button data-act="shot">שמירת תמונה של התצוגה</button>
+      <button data-act="about">איך זה עובד</button>
+      <div class="ver">גרסה <span id="ver"></span></div>
+    </div>
+  </div>
+</header>
+
+<main class="layout">
+  <section class="stage" id="stage">
+    <canvas id="view"></canvas>
+    <div class="drop" id="drop">
+      <div class="drop-card">
+        <h1>רואים מה יודפס, <mark>לפני</mark> שמדפיסים</h1>
+        <p>גוררים לכאן קובץ <b>STL, 3MF, OBJ או PLY</b>, מדביקים אותו, או לוחצים.</p>
+        <p class="sub">האפליקציה מעמידה את המודל על משטח המדפסת שלך, בודקת אטימות, מידות ותליות, ומציגה את ההדפסה שכבה אחרי שכבה.</p>
+        <div class="drop-acts">
+          <button class="btn primary" id="pickBtn">בחירת קובץ</button>
+          <button class="btn" id="demoBtn">פתיחת מפת ארץ ישראל</button>
+        </div>
+      </div>
+    </div>
+    <div class="hud" id="hud" hidden>
+      <div class="legend" id="legend"></div>
+      <div class="views">
+        <button class="chip" data-view="iso">מבט אלכסוני</button>
+        <button class="chip" data-view="top">מלמעלה</button>
+        <button class="chip" data-view="front">מהחזית</button>
+        <button class="chip" id="colorMode" data-mode="height">צבע: גובה</button>
+      </div>
+    </div>
+    <div class="layers" id="layers" hidden>
+      <button class="sq play" id="playBtn" title="הדמיית הדפסה">
+        <svg viewBox="0 0 24 24" width="20" height="20"><path d="M7 5l12 7-12 7z" fill="currentColor"/></svg>
+      </button>
+      <input type="range" id="layerRange" min="1" max="100" value="100" aria-label="שכבה">
+      <div class="layer-read"><b id="layerNum">-</b><span id="layerZ"></span></div>
+    </div>
+  </section>
+
+  <aside class="side">
+    <section class="panel" id="checks">
+      <header class="panel-h">
+        <h2 id="verdict">בקרה</h2>
+        <div class="printer">
+          <select id="printer" aria-label="מדפסת"></select>
+          <select id="layerH" aria-label="גובה שכבה">
+            <option value="0.12">שכבה 0.12</option>
+            <option value="0.2" selected>שכבה 0.2</option>
+            <option value="0.28">שכבה 0.28</option>
+          </select>
+          <select id="infill" aria-label="מילוי">
+            <option value="0.1">מילוי 10%</option>
+            <option value="0.15" selected>מילוי 15%</option>
+            <option value="0.25">מילוי 25%</option>
+            <option value="1">מלא 100%</option>
+          </select>
+        </div>
+      </header>
+      <p class="hint" id="checksEmpty">הבדיקות יופיעו כאן אחרי שנפתח קובץ.</p>
+      <ol class="checks" id="checkList"></ol>
+    </section>
+
+    <section class="panel lib" id="library">
+      <header class="panel-h">
+        <h2>ספרייה</h2>
+        <div class="lib-acts">
+          <button class="btn small" id="saveBtn" disabled title="שמירת הקובץ הפתוח בספרייה הנבחרת">שמירה בספרייה</button>
+          <button class="btn small ghost" id="newFolderBtn">ספרייה חדשה</button>
+        </div>
+      </header>
+      <div class="folders" id="folders"></div>
+      <ul class="files" id="files"></ul>
+    </section>
+  </aside>
+</main>
+
+<input type="file" id="fileInput" accept=".stl,.3mf,.obj,.ply" hidden>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<dialog id="about">
+  <h2>איך זה עובד</h2>
+  <ol>
+    <li><b>מעלים</b> קובץ: גרירה, הדבקה או לחיצה.</li>
+    <li>המודל <b>נעמד על המשטח</b> של המדפסת שבחרת, בנקודה הנמוכה שלו.</li>
+    <li>הבקרה בודקת <b>מידות, אטימות, כיוון פאות, שטח מגע ותליות</b>, ולכל בדיקה כתוב איך נבדקה.</li>
+    <li>הסרגל למטה <b>חותך את המודל בגובה</b> של כל שכבה. הכתום הוא החתך: מה שהמדפסת מניחה באותה שכבה.</li>
+    <li><b>שומרים</b> בספרייה. הספרייה בענן, בלי כניסה, ונפתחת מכל מכשיר.</li>
+  </ol>
+  <p class="sub">משקל וזמן הם הערכה, לא חישוב של תוכנת חיתוך. המשקל: קליפה של 1.2 מ"מ במשקל מלא, והפנים לפי אחוז המילוי.</p>
+  <form method="dialog"><button class="btn primary">הבנתי</button></form>
+</dialog>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,454 @@
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { analyze, estimate } from "./analyze.js";
+import { Library, BUILTIN } from "./library.js";
+
+const VERSION = "1.0 · 02.12.2026";
+const $ = (id) => document.getElementById(id);
+const fmt = (x, d = 1) => Number(x).toLocaleString("he-IL", { maximumFractionDigits: d, minimumFractionDigits: d });
+
+const PRINTERS = [
+  { id: "bambu", name: "Bambu Lab X1 / P1 / A1", w: 256, d: 256, h: 256 },
+  { id: "mk4", name: "Prusa MK4", w: 250, d: 210, h: 220 },
+  { id: "ender3", name: "Creality Ender 3", w: 220, d: 220, h: 250 },
+  { id: "mini", name: "Prusa Mini / A1 mini", w: 180, d: 180, h: 180 },
+  { id: "k1max", name: "Creality K1 Max", w: 300, d: 300, h: 300 },
+];
+
+// ---------- סצנה ----------
+const canvas = $("view");
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.localClippingEnabled = true;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xefefeb);
+const camera = new THREE.PerspectiveCamera(35, 1, 0.5, 5000);
+camera.up.set(0, 0, 1);
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true;
+scene.add(new THREE.HemisphereLight(0xffffff, 0xb9b4a8, 1.6));
+const sun = new THREE.DirectionalLight(0xffffff, 2.2);
+sun.position.set(-200, -260, 420);
+scene.add(sun);
+const fill = new THREE.DirectionalLight(0xffffff, 0.5);
+fill.position.set(250, 200, 120);
+scene.add(fill);
+
+const cutPlane = new THREE.Plane(new THREE.Vector3(0, 0, -1), 1e6); // משאיר את מה שמתחת ל-z
+const ghostPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), -1e6); // משאיר את מה שמעל
+
+const uni = { zMin: { value: 0 }, zMax: { value: 1 }, heightMode: { value: 1 } };
+const solidMat = new THREE.MeshStandardMaterial({ color: 0xd9d6cf, roughness: 0.78, metalness: 0, clippingPlanes: [cutPlane] });
+solidMat.onBeforeCompile = (sh) => {
+  Object.assign(sh.uniforms, uni);
+  sh.vertexShader = sh.vertexShader
+    .replace("#include <common>", "#include <common>\nvarying float vZ;")
+    .replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\nvZ = (modelMatrix * vec4(transformed, 1.0)).z;");
+  sh.fragmentShader = sh.fragmentShader
+    .replace("#include <common>", `#include <common>
+varying float vZ; uniform float zMin; uniform float zMax; uniform float heightMode;
+vec3 ramp(float t){
+  vec3 c0=vec3(.42,.60,.62), c1=vec3(.55,.70,.47), c2=vec3(.86,.80,.52), c3=vec3(.66,.50,.36), c4=vec3(.96,.95,.93);
+  if(t<.25) return mix(c0,c1,t/.25);
+  if(t<.5) return mix(c1,c2,(t-.25)/.25);
+  if(t<.78) return mix(c2,c3,(t-.5)/.28);
+  return mix(c3,c4,(t-.78)/.22);
+}`)
+    .replace("#include <color_fragment>", `#include <color_fragment>
+if(heightMode>.5){ diffuseColor.rgb = ramp(clamp((vZ-zMin)/max(zMax-zMin,1e-3),0.,1.)); }`);
+};
+const capMat = new THREE.MeshBasicMaterial({ color: 0xff7a1a, side: THREE.BackSide, clippingPlanes: [cutPlane] });
+const ghostMat = new THREE.MeshBasicMaterial({ color: 0x111111, transparent: true, opacity: 0.07, depthWrite: false, clippingPlanes: [ghostPlane] });
+
+let bed = null, model = null, current = null, stats = null;
+
+function buildBed(p) {
+  if (bed) scene.remove(bed);
+  bed = new THREE.Group();
+  const plate = new THREE.Mesh(new THREE.PlaneGeometry(p.w, p.d), new THREE.MeshStandardMaterial({ color: 0x2b2b2b, roughness: 0.9 }));
+  plate.position.z = -0.3;
+  bed.add(plate);
+  const pts = [];
+  for (let x = -p.w / 2; x <= p.w / 2 + 1e-6; x += 10) pts.push(x, -p.d / 2, 0, x, p.d / 2, 0);
+  for (let y = -p.d / 2; y <= p.d / 2 + 1e-6; y += 10) pts.push(-p.w / 2, y, 0, p.w / 2, y, 0);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
+  const grid = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x4a4a4a }));
+  grid.position.z = -0.2;
+  bed.add(grid);
+  const box = new THREE.Box3(new THREE.Vector3(-p.w / 2, -p.d / 2, 0), new THREE.Vector3(p.w / 2, p.d / 2, p.h));
+  bed.add(new THREE.Box3Helper(box, 0xbdbdb8));
+  scene.add(bed);
+}
+
+function resize() {
+  const r = canvas.parentElement.getBoundingClientRect();
+  renderer.setSize(r.width, r.height, false);
+  camera.aspect = r.width / Math.max(r.height, 1);
+  camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(canvas.parentElement);
+renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
+
+function frame(view = "iso") {
+  const p = printer();
+  const s = stats ? stats.size : [p.w, p.d, p.h / 3];
+  const R = Math.max(s[0], s[1], s[2] * 2, 60);
+  const cz = stats ? s[2] / 2 : 0;
+  controls.target.set(0, 0, cz);
+  const dist = R * 1.55 * Math.max(1, 1.1 / camera.aspect);
+  if (view === "top") camera.position.set(0, -0.001, dist * 1.25);
+  else if (view === "front") camera.position.set(0, -dist * 1.3, cz + R * 0.08);
+  else camera.position.set(dist * 0.55, -dist * 0.9, dist * 0.75);
+  camera.lookAt(controls.target);
+  document.querySelectorAll("[data-view]").forEach((b) => b.classList.toggle("on", b.dataset.view === view));
+}
+
+// ---------- טעינה ----------
+async function parse(buffer, format) {
+  let obj;
+  if (format === "stl") {
+    const { STLLoader } = await import("three/addons/loaders/STLLoader.js");
+    obj = new THREE.Mesh(new STLLoader().parse(buffer));
+  } else if (format === "3mf") {
+    const { ThreeMFLoader } = await import("three/addons/loaders/3MFLoader.js");
+    obj = new ThreeMFLoader().parse(buffer);
+  } else if (format === "obj") {
+    const { OBJLoader } = await import("three/addons/loaders/OBJLoader.js");
+    obj = new OBJLoader().parse(new TextDecoder().decode(buffer));
+  } else if (format === "ply") {
+    const { PLYLoader } = await import("three/addons/loaders/PLYLoader.js");
+    obj = new THREE.Mesh(new PLYLoader().parse(buffer));
+  } else throw new Error("סוג קובץ לא נתמך. נתמכים: STL, 3MF, OBJ, PLY");
+  // איחוד כל הרשתות לגאומטריה אחת, משולשים נפרדים, בקואורדינטות עולם
+  obj.updateMatrixWorld(true);
+  const parts = [];
+  obj.traverse((m) => {
+    if (!m.isMesh) return;
+    let g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+    g.applyMatrix4(m.matrixWorld);
+    parts.push(g.getAttribute("position").array);
+  });
+  if (!parts.length) throw new Error("לא נמצאו משולשים בקובץ");
+  const total = parts.reduce((s, a) => s + a.length, 0);
+  const pos = new Float32Array(total);
+  let o = 0;
+  for (const a of parts) { pos.set(a, o); o += a.length; }
+  return pos;
+}
+
+function place(pos) {
+  let minX = Infinity, minY = Infinity, minZ = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (let i = 0; i < pos.length; i += 3) {
+    minX = Math.min(minX, pos[i]); maxX = Math.max(maxX, pos[i]);
+    minY = Math.min(minY, pos[i + 1]); maxY = Math.max(maxY, pos[i + 1]);
+    minZ = Math.min(minZ, pos[i + 2]);
+  }
+  const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+  for (let i = 0; i < pos.length; i += 3) { pos[i] -= cx; pos[i + 1] -= cy; pos[i + 2] -= minZ; }
+  return pos;
+}
+
+async function openBuffer(buffer, name, format, from = {}) {
+  toast("טוען…", 0);
+  try {
+    const pos = place(await parse(buffer, format));
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    geo.computeVertexNormals();
+    if (model) scene.remove(model);
+    model = new THREE.Group();
+    model.add(new THREE.Mesh(geo, solidMat), new THREE.Mesh(geo, capMat), new THREE.Mesh(geo, ghostMat));
+    scene.add(model);
+    stats = analyze(pos);
+    current = { buffer, name, format, ...from };
+    uni.zMin.value = 0; uni.zMax.value = stats.size[2];
+    $("drop").classList.add("hidden");
+    $("hud").hidden = false; $("layers").hidden = false;
+    $("fileTitle").textContent = name;
+    document.title = `מדפסת: ${name}`;
+    $("saveBtn").disabled = !!from.libId;
+    setupLayers();
+    renderChecks();
+    renderLegend();
+    frame("iso");
+    markCurrent();
+    toast("נפתח. הבקרה מוכנה", 1800);
+  } catch (e) {
+    console.error(e);
+    toast(`לא הצלחתי לפתוח את הקובץ: ${e.message}. נסי לייצא מחדש כ-STL בינארי.`, 6000);
+  }
+}
+
+function formatOf(name) {
+  const m = /\.(stl|3mf|obj|ply)$/i.exec(name || "");
+  return m ? m[1].toLowerCase() : null;
+}
+async function openFile(file) {
+  const format = formatOf(file.name);
+  if (!format) return toast("הקובץ צריך להיות STL, 3MF, OBJ או PLY", 4000);
+  openBuffer(await file.arrayBuffer(), file.name.replace(/\.[^.]+$/, ""), format);
+}
+
+// ---------- שכבות ----------
+const layerH = () => parseFloat($("layerH").value);
+function setupLayers() {
+  const n = Math.max(1, Math.ceil(stats.size[2] / layerH() - 1e-6));
+  const r = $("layerRange");
+  r.max = n; r.value = n;
+  setLayer(n);
+}
+function setLayer(L) {
+  const n = +$("layerRange").max;
+  const z = L * layerH();
+  const full = L >= n;
+  cutPlane.constant = full ? 1e6 : z;
+  ghostPlane.constant = full ? -1e6 : -z;
+  $("layerNum").textContent = `שכבה ${L.toLocaleString("he-IL")} מתוך ${n.toLocaleString("he-IL")}`;
+  $("layerZ").textContent = full ? `הגובה המלא: ${fmt(stats.size[2])} מ"מ` : `גובה ${fmt(z, 2)} מ"מ · הכתום הוא החתך שמודפס עכשיו`;
+}
+$("layerRange").addEventListener("input", (e) => { stopPlay(); setLayer(+e.target.value); });
+let playing = null;
+function stopPlay() { if (playing) cancelAnimationFrame(playing); playing = null; $("playBtn").classList.remove("on"); }
+$("playBtn").addEventListener("click", () => {
+  if (playing) return stopPlay();
+  const r = $("layerRange"), n = +r.max, t0 = performance.now(), dur = Math.min(9000, 2500 + n * 25);
+  $("playBtn").classList.add("on");
+  const step = (t) => {
+    const L = Math.max(1, Math.round(((t - t0) / dur) * n));
+    r.value = Math.min(L, n); setLayer(+r.value);
+    if (L < n) playing = requestAnimationFrame(step); else stopPlay();
+  };
+  playing = requestAnimationFrame(step);
+});
+
+// ---------- בקרה ----------
+const printer = () => PRINTERS.find((p) => p.id === $("printer").value) || PRINTERS[0];
+function renderChecks() {
+  if (!stats) return;
+  const p = printer(), s = stats.size, list = [];
+  const fitA = s[0] <= p.w && s[1] <= p.d, fitB = s[1] <= p.w && s[0] <= p.d, fitH = s[2] <= p.h;
+  const fits = (fitA || fitB) && fitH;
+  const scale = Math.floor(100 * Math.min(Math.max(p.w, p.d) / Math.max(s[0], s[1]), Math.min(p.w, p.d) / Math.min(s[0], s[1]), p.h / s[2]));
+  list.push({
+    st: fits ? "ok" : "bad", k: "מידות מול המשטח",
+    v: `${fmt(s[0])} × ${fmt(s[1])} × ${fmt(s[2])} מ"מ`,
+    how: fits ? (fitA ? `נכנס ל-${p.name} (${p.w}×${p.d}×${p.h}).` : `נכנס ל-${p.name} רק בסיבוב של 90°.`)
+      : `לא נכנס ל-${p.name} (${p.w}×${p.d}×${p.h}). כדי שייכנס: הקטנה ל-${scale}% או חלוקה לחלקים.`,
+  });
+  const watertight = stats.open === 0 && stats.nonManifold === 0;
+  list.push({
+    st: watertight ? "ok" : "bad", k: "אטימות",
+    v: watertight ? "אטום" : `${stats.open.toLocaleString("he-IL")} פתוחים · ${stats.nonManifold.toLocaleString("he-IL")} כפולים`,
+    how: "ריתוך קודקודים לפי מיקום וספירת משולשים לכל קצה. קצה עם משולש אחד הוא חור, עם יותר משניים הוא לא־יריעתי. תוכנת החיתוך עלולה לדלג על אזורים כאלה.",
+  });
+  const orient = stats.flipped === 0 && stats.volume > 0;
+  list.push({
+    st: orient ? "ok" : "warn", k: "כיוון פאות",
+    v: orient ? "תקין" : `${stats.flipped.toLocaleString("he-IL")} קצוות הפוכים`,
+    how: "כל קצה פנימי צריך להופיע פעם אחת בכל כיוון, והנפח המחושב צריך להיות חיובי. אחרת חלק מהפאות פונות פנימה.",
+  });
+  const contactCm = stats.contact / 100;
+  list.push({
+    st: stats.contact >= 100 ? "ok" : "warn", k: "מגע עם המשטח",
+    v: `${fmt(contactCm)} סמ"ר`,
+    how: "סכום שטח הפאות שפונות ישר למטה ויושבות על המשטח. מתחת ל-1 סמ\"ר ההדבקה חלשה: כדאי Brim או סיבוב המודל.",
+  });
+  const oh = stats.area ? (100 * stats.overhang) / stats.area : 0;
+  list.push({
+    st: oh < 3 ? "ok" : oh < 12 ? "warn" : "bad", k: "תליות",
+    v: `${fmt(oh)}% מהשטח`,
+    how: "פאות שפונות למטה בזווית של יותר מ-45° ולא יושבות על המשטח. עד 3% בלי תמיכות, מעל 12% חובה תמיכות.",
+  });
+  const n = Math.ceil(s[2] / layerH() - 1e-6);
+  list.push({ st: "info", k: "שכבות", v: `${n.toLocaleString("he-IL")} × ${layerH()} מ"מ`, how: "גובה המודל חלקי גובה השכבה." });
+  const est = estimate(stats, { infill: parseFloat($("infill").value) });
+  list.push({
+    st: "info", k: "משקל וזמן (הערכה)", v: `כ-${Math.round(est.grams)} גרם · כ-${fmt(est.hours)} שעות`,
+    how: `נפח ${fmt(Math.abs(stats.volume) / 1000)} סמ"ק. הנחות: PLA 1.24 גרם לסמ"ק, קליפה 1.2 מ"מ, מילוי לפי הבחירה, ספיקה 12 מ"מ³ לשנייה. זו הערכה, לא תוכנת חיתוך.`,
+  });
+  list.push({
+    st: stats.degenerate ? "warn" : "info", k: "משולשים",
+    v: stats.triangles.toLocaleString("he-IL"),
+    how: `${stats.vertices.toLocaleString("he-IL")} קודקודים ייחודיים, ${stats.degenerate.toLocaleString("he-IL")} משולשים בלי שטח. גודל הקובץ ${fmt(current.buffer.byteLength / 1048576)} מ"ב.`,
+  });
+  const bad = list.filter((c) => c.st === "bad").length, warn = list.filter((c) => c.st === "warn").length;
+  const v = $("verdict");
+  v.className = bad ? "bad" : warn ? "warn" : "ok";
+  v.textContent = bad ? `דורש תיקון: ${bad} בעיות` : warn ? `אפשר להדפיס, עם ${warn} הערות` : "מוכן להדפסה";
+  $("checksEmpty").hidden = true;
+  $("checkList").innerHTML = list.map((c) => `
+    <li class="${c.st}"><span class="dot"></span><span class="k">${c.k}</span><span class="v">${c.v}</span><span class="how">איך נבדק: ${c.how}</span></li>`).join("");
+}
+$("checkList").addEventListener("click", (e) => e.target.closest("li")?.classList.toggle("open"));
+
+function renderLegend() {
+  const h = $("colorMode").dataset.mode === "height";
+  $("legend").innerHTML = (h ? `<div><b>צבע לפי גובה ההדפסה</b></div>
+    <div class="ramp" style="background:linear-gradient(to left,#6b999e,#8cb378,#dbcc85,#a8805c,#f5f2ed)"></div>
+    <div class="row"><span>0 מ"מ</span><span>${fmt(stats.size[2])} מ"מ</span></div>` : `<div><b>צבע אחיד</b>: כמו פילמנט אחד</div>`)
+    + `<div class="cutkey"><i></i>כתום: החתך בשכבה הנבחרת</div>`;
+}
+$("colorMode").addEventListener("click", (e) => {
+  const b = e.currentTarget, h = b.dataset.mode !== "height";
+  b.dataset.mode = h ? "height" : "solid";
+  b.textContent = h ? "צבע: גובה" : "צבע: אחיד";
+  uni.heightMode.value = h ? 1 : 0;
+  if (stats) renderLegend();
+});
+document.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => frame(b.dataset.view)));
+
+// ---------- העדפות ----------
+$("printer").innerHTML = PRINTERS.map((p) => `<option value="${p.id}">${p.name}</option>`).join("");
+try {
+  const pref = JSON.parse(localStorage.getItem("madpeset.pref") || "{}");
+  if (pref.printer) $("printer").value = pref.printer;
+  if (pref.layerH) $("layerH").value = pref.layerH;
+  if (pref.infill) $("infill").value = pref.infill;
+} catch {}
+function savePref() {
+  try { localStorage.setItem("madpeset.pref", JSON.stringify({ printer: $("printer").value, layerH: $("layerH").value, infill: $("infill").value })); } catch {}
+}
+$("printer").addEventListener("change", () => { savePref(); buildBed(printer()); renderChecks(); });
+$("layerH").addEventListener("change", () => { savePref(); if (stats) { setupLayers(); renderChecks(); } });
+$("infill").addEventListener("change", () => { savePref(); renderChecks(); });
+buildBed(printer());
+frame("iso");
+
+// ---------- העלאה: לחיצה, גרירה, הדבקה ----------
+$("pickBtn").addEventListener("click", () => $("fileInput").click());
+$("fileInput").addEventListener("change", (e) => { const f = e.target.files[0]; if (f) openFile(f); e.target.value = ""; });
+const stage = $("stage");
+["dragenter", "dragover"].forEach((t) => stage.addEventListener(t, (e) => { e.preventDefault(); stage.classList.add("over"); }));
+["dragleave", "drop"].forEach((t) => stage.addEventListener(t, (e) => { e.preventDefault(); if (t === "drop" || e.target === stage || e.target === canvas) stage.classList.remove("over"); }));
+stage.addEventListener("drop", (e) => { const f = e.dataTransfer.files[0]; if (f) openFile(f); });
+window.addEventListener("paste", async (e) => {
+  const f = [...(e.clipboardData?.files || [])][0];
+  if (f) return openFile(f);
+  const t = e.clipboardData?.getData("text")?.trim();
+  if (t && /^https?:\/\//.test(t)) {
+    const format = formatOf(new URL(t).pathname);
+    if (!format) return toast("הקישור צריך להסתיים ב-STL, 3MF, OBJ או PLY", 4000);
+    try { openBuffer(await (await fetch(t)).arrayBuffer(), decodeURIComponent(t.split("/").pop()).replace(/\.[^.]+$/, ""), format); }
+    catch { toast("לא הצלחתי להוריד מהקישור. ייתכן שהאתר חוסם הורדה ישירה", 5000); }
+  }
+});
+
+// ---------- ספרייה ----------
+const lib = new Library();
+let folderId = null, folderList = [];
+async function refreshLibrary() {
+  folderList = await lib.folders();
+  if (!folderList.some((f) => f.id === folderId)) folderId = folderList[0]?.id;
+  $("folders").innerHTML = folderList.map((f) =>
+    `<button class="folder ${f.id === folderId ? "on" : ""}" data-id="${f.id}">${esc(f.name)}<small>${f.count}</small></button>`).join("");
+  const files = await lib.files(folderId);
+  $("files").innerHTML = files.length ? files.map((f) => `
+    <li data-id="${f.id}" class="${current?.libId === f.id ? "cur" : ""}">
+      <span class="n">${esc(f.name)}</span>
+      <span class="m">${f.format.toUpperCase()}${f.size_bytes ? ` · ${fmt(f.size_bytes / 1048576)} מ"ב` : ""}${f.meta?.size ? ` · ${f.meta.size.map((x) => Math.round(x)).join("×")} מ"מ` : ""}${f.meta?.watertight === false ? " · לא אטום" : ""}${f.note ? ` · ${esc(f.note)}` : ""}</span>
+      ${f.builtin ? "" : `<span class="acts"><button data-a="rename">שם</button><button data-a="move">העברה</button><button data-a="del">מחיקה</button></span>`}
+    </li>`).join("") : `<li class="empty">הספרייה ריקה. פותחים קובץ ולוחצים "שמירה בספרייה".</li>`;
+  libFiles = files;
+}
+let libFiles = [];
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+function markCurrent() { document.querySelectorAll("#files li[data-id]").forEach((li) => li.classList.toggle("cur", li.dataset.id === current?.libId)); }
+
+$("folders").addEventListener("click", (e) => {
+  const b = e.target.closest(".folder"); if (!b) return;
+  folderId = b.dataset.id; refreshLibrary();
+});
+$("files").addEventListener("click", async (e) => {
+  const li = e.target.closest("li[data-id]"); if (!li) return;
+  const f = libFiles.find((x) => x.id === li.dataset.id);
+  const a = e.target.closest("button")?.dataset.a;
+  try {
+    if (a === "rename") {
+      const n = prompt("שם חדש לקובץ", f.name);
+      if (n && n.trim()) { await lib.renameFile(f.id, n.trim()); toast("נשמר"); refreshLibrary(); }
+    } else if (a === "move") {
+      const targets = folderList.filter((x) => !x.builtin && x.id !== f.folder_id);
+      if (!targets.length) return toast("אין ספרייה אחרת. צרי ספרייה חדשה קודם", 3500);
+      const i = prompt("להעביר לאיזו ספרייה? הקלידי מספר:\n" + targets.map((t, k) => `${k + 1}. ${t.name}`).join("\n"));
+      const t = targets[+i - 1];
+      if (t) { await lib.moveFile(f.id, t.id); toast(`הועבר ל"${t.name}"`); refreshLibrary(); }
+    } else if (a === "del") {
+      if (confirm(`למחוק את "${f.name}" מהספרייה?`)) { await lib.deleteFile(f.id); toast("נמחק"); refreshLibrary(); }
+    } else {
+      toast("טוען מהספרייה…", 0);
+      const buf = await lib.load(f);
+      openBuffer(buf, f.name, f.format, { libId: f.id });
+      history.replaceState(null, "", `?file=${encodeURIComponent(f.id)}`);
+    }
+  } catch (err) { toast(`הפעולה נכשלה: ${err.message}`, 5000); }
+});
+$("newFolderBtn").addEventListener("click", async () => {
+  const n = prompt("שם הספרייה החדשה");
+  if (!n || !n.trim()) return;
+  try { folderId = await lib.createFolder(n.trim()); toast("הספרייה נוצרה"); refreshLibrary(); }
+  catch (err) { toast(`לא נוצרה: ${err.message}`, 5000); }
+});
+$("saveBtn").addEventListener("click", async () => {
+  if (!current) return;
+  let target = folderId;
+  if (target === BUILTIN) target = folderList.find((f) => !f.builtin)?.id;
+  if (!target) return toast("צרי ספרייה קודם", 3000);
+  const fname = folderList.find((f) => f.id === target)?.name;
+  try {
+    $("saveBtn").disabled = true;
+    toast(`שומר ב"${fname}"…`, 0);
+    const meta = {
+      size: stats.size.map((x) => +x.toFixed(2)), triangles: stats.triangles,
+      watertight: stats.open === 0 && stats.nonManifold === 0, volume_cm3: +(Math.abs(stats.volume) / 1000).toFixed(2),
+    };
+    const id = await lib.save(target, current.name, current.format, current.buffer, meta);
+    current.libId = id; folderId = target;
+    await refreshLibrary();
+    toast(`נשמר ב"${fname}"${lib.mode === "local" ? " (במכשיר הזה)" : " (בענן)"}`, 2500);
+  } catch (err) { $("saveBtn").disabled = false; toast(`השמירה נכשלה: ${err.message}`, 6000); }
+});
+
+// ---------- תפריט ----------
+$("ver").textContent = VERSION;
+$("menuBtn").addEventListener("click", (e) => { e.stopPropagation(); $("menu").hidden = !$("menu").hidden; });
+document.addEventListener("click", () => ($("menu").hidden = true));
+$("menu").addEventListener("click", (e) => {
+  const a = e.target.closest("button")?.dataset.act;
+  if (a === "open") $("fileInput").click();
+  if (a === "about") $("about").showModal();
+  if (a === "shot") {
+    const l = document.createElement("a");
+    l.download = `${current?.name || "madpeset"}.png`; l.href = canvas.toDataURL("image/png"); l.click();
+  }
+});
+
+let tt;
+function toast(msg, ms = 2200) {
+  const t = $("toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(tt); if (ms) tt = setTimeout(() => t.classList.remove("show"), ms);
+}
+
+// ---------- אתחול ----------
+async function openBuiltin(file) {
+  const files = await lib.files(BUILTIN);
+  const f = files.find((x) => x.id === file) || files[1] || files[0];
+  folderId = BUILTIN; await refreshLibrary();
+  openBuffer(await lib.load(f), f.name, f.format, { libId: f.id });
+}
+$("demoBtn").addEventListener("click", () => openBuiltin("builtin:israel-terraced.stl"));
+
+(async () => {
+  const mode = await lib.init();
+  const c = $("cloudState");
+  c.textContent = mode === "cloud" ? "ספרייה בענן" : "ספרייה במכשיר";
+  c.className = `cloud ${mode === "cloud" ? "on" : "local"}`;
+  c.title = mode === "cloud" ? "כל קובץ נשמר בענן ונפתח מכל מכשיר, בלי כניסה" : "הענן עוד לא חובר. הקבצים נשמרים בדפדפן הזה בלבד";
+  await refreshLibrary();
+  const q = new URLSearchParams(location.search).get("file");
+  if (q?.startsWith("builtin:")) openBuiltin(q);
+  else if (q) {
+    const f = (await lib.allFiles()).find((x) => x.id === q);
+    if (f) { folderId = f.folder_id; await refreshLibrary(); openBuffer(await lib.load(f), f.name, f.format, { libId: f.id }); }
+  }
+})();
