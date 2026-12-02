@@ -36,6 +36,4 @@ values ('madpeset-files', 'madpeset-files', true, 104857600)
 on conflict (id) do update set public = true, file_size_limit = 104857600;
 
 insert into public.madpeset_folders (name, sort)
-select 'ארץ ישראל', 0 where not exists (select 1 from public.madpeset_folders where name = 'ארץ ישראל' and deleted_at is null);
-insert into public.madpeset_folders (name, sort)
-select 'כללי', 1 where not exists (select 1 from public.madpeset_folders where name = 'כללי' and deleted_at is null);
+select 'הקבצים שלי', 1 where not exists (select 1 from public.madpeset_folders where deleted_at is null);
