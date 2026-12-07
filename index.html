@@ -86,22 +86,94 @@
       </div>
 
       <div class="tab" data-pane="menorah">
-        <div class="ref">
-          <img src="assets/hanukiya.webp" alt="חנוכיית הבתים: התמונה שממנה נמדדו הפרופורציות">
-          <p><b>מהתמונה לגוף:</b> רוחב, גובה וגג של כל בית נמדדו מהתמונה. הנישות נחתכות לעומק, ושקע לנר נקדח ברצפה של כל נישה.</p>
+        <div class="facade">
+          <canvas id="facade" width="620" height="200" title="לוחצים על בית כדי לערוך אותו"></canvas>
+          <img src="assets/hanukiya.webp" alt="התמונה שממנה נמדדו הבתים" title="התמונה שממנה נמדדו הבתים">
         </div>
-        <div class="form">
-          <label>רוחב <output id="o-width"></output><input type="range" data-p="width" min="160" max="250" step="5" value="240"></label>
-          <label>עומק <output id="o-depth"></output><input type="range" data-p="depth" min="24" max="50" step="1" value="38"></label>
-          <label>קוטר הנר <output id="o-candleD"></output><input type="range" data-p="candleD" min="6" max="14" step="0.5" value="10"></label>
-          <label>עומק השקע <output id="o-socket"></output><input type="range" data-p="socket" min="5" max="12" step="1" value="8"></label>
-          <div class="toggles">
-            <button class="chip on" data-t="aligned" title="שמונה נרות בשורה אחת ובגובה אחד, והשמש בולט מעליהם">שורה אחת</button>
-            <button class="chip on" data-t="texture" title="גומות קטנות בחזית, כמו אבן נקבובית">מרקם אבן</button>
-            <button class="chip" data-t="lay" title="הדפסה כשהגב על המשטח: הנישות פתוחות למעלה, כמעט בלי תליות">שוכבת על הגב</button>
+        <div class="presets">
+          <button class="btn small" data-m="image" title="כל הבתים והמידות כמו בתמונה">כמו בתמונה</button>
+          <button class="btn small" data-m="shuffle" title="וריאציה חדשה על אותם בתים">וריאציה</button>
+          <button class="btn small" data-m="link" title="קישור שפותח בדיוק את העיצוב הזה">קישור לעיצוב</button>
+          <span class="hint" id="facadeHint">לוחצים על בית בשרטוט כדי לערוך אותו</span>
+        </div>
+        <div class="tabs sub" role="tablist">
+          <button class="chip on" data-sub="house">בית</button>
+          <button class="chip" data-sub="size">מידות</button>
+          <button class="chip" data-sub="light">אור</button>
+          <button class="chip" data-sub="base">בסיס ומרקם</button>
+          <button class="chip" data-sub="print">הדפסה</button>
+        </div>
+
+        <div class="sub-pane" data-subpane="house">
+          <div class="house-h">
+            <b id="houseName">בית</b>
+            <span class="house-acts">
+              <button class="chip" data-h="right" title="הזזה ימינה">ימינה</button>
+              <button class="chip" data-h="left" title="הזזה שמאלה">שמאלה</button>
+              <button class="chip" data-h="dup" title="שכפול הבית">שכפול</button>
+              <button class="chip" data-h="del" title="מחיקת הבית">מחיקה</button>
+            </span>
           </div>
-          <p class="mk-info" id="menorahInfo"></p>
+          <div class="form">
+            <label class="sel">גג<select data-hs="roof"></select></label>
+            <label class="sel">נישה<select data-hs="niche"></select></label>
+            <label class="sel">חלון<select data-hs="win"></select></label>
+            <label class="sel">מדרגות<select data-hs="stairs"></select></label>
+            <label class="sel">אור<select data-hs="light"></select></label>
+            <label class="sel"><span></span></label>
+            <label>רוחב הבית <output data-ho="w"></output><input type="range" data-h-r="w" min="10" max="60" step="0.5"></label>
+            <label>גובה הקיר <output data-ho="h"></output><input type="range" data-h-r="h" min="15" max="120" step="0.5"></label>
+            <label>הגבהת הגג <output data-ho="roofH"></output><input type="range" data-h-r="roofH" min="0" max="25" step="0.5"></label>
+            <label>רוחב הנישה <output data-ho="nw"></output><input type="range" data-h-r="nw" min="0.3" max="0.95" step="0.01"></label>
+            <label>גובה הנישה <output data-ho="nh"></output><input type="range" data-h-r="nh" min="6" max="90" step="0.5"></label>
+            <label>הזזת הנישה <output data-ho="nx"></output><input type="range" data-h-r="nx" min="-1" max="1" step="0.05"></label>
+            <label id="fzRow">גובה הרצפה <output data-ho="fz"></output><input type="range" data-h-r="fz" min="0" max="60" step="0.5"></label>
+          </div>
         </div>
+
+        <div class="sub-pane form" data-subpane="size" hidden>
+          <label>רוחב כולל <output id="o-width"></output><input type="range" data-p="width" min="120" max="300" step="5"></label>
+          <label>גובה <output id="o-hScale"></output><input type="range" data-p="hScale" min="60" max="160" step="5"></label>
+          <label>עומק <output id="o-depth"></output><input type="range" data-p="depth" min="16" max="60" step="1"></label>
+          <label>קיר אחורי <output id="o-back"></output><input type="range" data-p="back" min="1.2" max="10" step="0.2"></label>
+          <label>גגות <output id="o-roofScale"></output><input type="range" data-p="roofScale" min="0" max="2.5" step="0.05"></label>
+          <label>רוחב הנישות <output id="o-nicheW"></output><input type="range" data-p="nicheW" min="0.5" max="1.3" step="0.02"></label>
+          <label>גובה הנישות <output id="o-nicheH"></output><input type="range" data-p="nicheH" min="0.4" max="1.6" step="0.02"></label>
+          <div class="toggles">
+            <button class="chip on" data-t="stairs" title="מדרגות צמודות לקיר בתוך הנישות">מדרגות</button>
+            <button class="chip on" data-t="windows" title="חלונות מעל הנישות">חלונות</button>
+          </div>
+        </div>
+
+        <div class="sub-pane form" data-subpane="light" hidden>
+          <div class="toggles">
+            <button class="chip" data-light="10,8" title="נר חנוכה דק. הקוטר הוא הנחה: מודדים נר לפני">נר דק</button>
+            <button class="chip" data-light="13,8" title="נר שעווה עבה יותר. הנחה: מודדים לפני">נר עבה</button>
+            <button class="chip" data-light="16,10" title="גביע מתכת לנר. הנחה: מודדים את הגביע">גביע מתכת</button>
+            <button class="chip" data-light="24,5" title="נורת LED קטנה. הנחה: מודדים את הנורה">נורת LED</button>
+          </div>
+          <label>קוטר השקע <output id="o-candleD"></output><input type="range" data-p="candleD" min="4" max="40" step="0.5"></label>
+          <label>עומק השקע <output id="o-socket"></output><input type="range" data-p="socket" min="2" max="16" step="0.5"></label>
+          <label>גובה השורה <output id="o-row"></output><input type="range" data-p="row" min="4" max="45" step="0.5"></label>
+          <div class="toggles"><button class="chip on" data-t="aligned" title="שמונה נרות בשורה אחת ובגובה אחד, והשמש בולט מעליהם">שורה אחת</button></div>
+        </div>
+
+        <div class="sub-pane form" data-subpane="base" hidden>
+          <label>גובה הבסיס <output id="o-plinth"></output><input type="range" data-p="plinth" min="0" max="10" step="0.5"></label>
+          <label>בליטת הבסיס <output id="o-plinthOver"></output><input type="range" data-p="plinthOver" min="0" max="8" step="0.5"></label>
+          <label>גומות במרקם <output id="o-pits"></output><input type="range" data-p="pits" min="0" max="400" step="10"></label>
+          <label>גודל הגומות <output id="o-pitSize"></output><input type="range" data-p="pitSize" min="0.4" max="2.5" step="0.1"></label>
+          <div class="toggles"><button class="chip" data-m="seed" title="אותו מרקם, בפיזור אחר">פיזור אחר</button></div>
+        </div>
+
+        <div class="sub-pane" data-subpane="print" hidden>
+          <div class="toggles">
+            <button class="chip on" data-orient="back" title="הגב על המשטח, הנישות פתוחות למעלה">על הגב (מומלץ)</button>
+            <button class="chip" data-orient="stand" title="עומדת כמו על השולחן">עומדת</button>
+          </div>
+          <p class="mk-info" id="printInfo"></p>
+        </div>
+        <p class="mk-info" id="menorahInfo"></p>
       </div>
 
       <div class="tab" data-pane="relief" hidden>

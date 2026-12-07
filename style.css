@@ -153,6 +153,23 @@ dialog .sub { color: var(--ink-2); font-size: 13px; }
 .tabs, .toggles { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0 10px; }
 .tabs .chip, .toggles .chip { background: var(--air); box-shadow: none; }
 .tabs .chip.on, .toggles .chip.on { background: var(--ink); color: var(--paper); }
+.facade { display: grid; grid-template-columns: 1fr 64px; gap: 8px; align-items: end; }
+.facade canvas { width: 100%; height: auto; border-radius: 4px; background: #fff; cursor: pointer; box-shadow: inset 0 0 0 1px var(--line); }
+.facade img { width: 64px; height: 64px; object-fit: cover; object-position: 50% 58%; border-radius: 4px; }
+.presets { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin: 8px 0 4px; }
+.presets .btn { min-width: 0; }
+.presets .hint { font-size: 12px; margin: 0; }
+.tabs.sub { margin: 6px 0 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.tabs.sub .chip { min-width: 0; padding: 5px 10px; }
+.house-h { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; flex-wrap: wrap; }
+.house-h b { font-size: 15px; }
+.house-acts { display: flex; gap: 4px; flex-wrap: wrap; }
+.house-acts .chip { min-width: 0; padding: 4px 8px; background: var(--air); box-shadow: none; }
+.house-acts .chip:disabled { opacity: .35; cursor: default; }
+.form label.sel { grid-template-columns: auto 1fr; align-items: center; gap: 8px; }
+.form label.sel select { width: 100%; }
+.mk-info .bad { color: var(--bad); font-weight: 500; }
+#menorahInfo { margin-top: 8px; }
 .ref { display: grid; grid-template-columns: 120px 1fr; gap: 12px; align-items: center; margin-bottom: 10px; }
 .ref img { width: 100%; aspect-ratio: 1; object-fit: cover; object-position: 50% 58%; border-radius: 4px; display: block; }
 .ref p, .mk-info { margin: 0; font-size: 13px; color: var(--ink-2); line-height: 1.45; }
