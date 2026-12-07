@@ -1,17 +1,27 @@
 // מסך "יצירה מתמונה": מחוונים, טעינת תמונה, ויצירה חיה שנפתחת ישר בבקרה.
-import { loadManifold, facadeImage, buildMenorah, buildRelief, buildSilhouette, imageToGray, toSTL,
-  MENORAH_DEFAULTS, RELIEF_DEFAULTS, SIL_DEFAULTS } from "./make.js";
+import { loadManifold, buildRelief, buildSilhouette, imageToGray, toSTL, rng, RELIEF_DEFAULTS, SIL_DEFAULTS } from "./make.js";
+import { buildMenorah, drawFacade, facadeImage, MENORAH_DEFAULTS, IMAGE_HOUSES, ROOFS, NICHES, WINDOWS, LIGHTS, STAIRS } from "./menorah.js";
 
 export function createMaker({ $, toast, fmt, openBuffer }) {
   const root = $("maker");
-  const M = { ...MENORAH_DEFAULTS }, R = { ...RELIEF_DEFAULTS, mode: "relief" }, S = { ...SIL_DEFAULTS };
+  const fresh = () => ({ ...MENORAH_DEFAULTS, houses: IMAGE_HOUSES.map((h) => ({ ...h })) });
+  let M = loadDesign() || fresh();
+  let sel = 0, hitMap = [];
+  const R = { ...RELIEF_DEFAULTS, mode: "relief" }, S = { ...SIL_DEFAULTS };
   const img = { relief: null, sil: null };
   let tab = "menorah", timer = null, busy = false, again = false, lastKey = "";
-  const units = { width: "מ\"מ", depth: "מ\"מ", candleD: "מ\"מ", socket: "מ\"מ", height: "מ\"מ", base: "מ\"מ" };
 
   const out = (id, v, u = "מ\"מ") => { const o = $(id); if (o) o.textContent = u ? `${fmt(v, v % 1 ? 1 : 0)} ${u}` : v; };
   function syncOutputs() {
-    for (const k of ["width", "depth", "candleD", "socket"]) out(`o-${k}`, M[k]);
+    for (const k of ["width", "depth", "back", "candleD", "socket", "row", "plinth", "plinthOver"]) out(`o-${k}`, M[k]);
+    out("o-hScale", `${M.hScale}%`, "");
+    for (const k of ["roofScale", "nicheW", "nicheH", "pitSize"]) out(`o-${k}`, `${Math.round(M[k] * 100)}%`, "");
+    out("o-pits", M.pits ? M.pits.toLocaleString("he-IL") : "בלי", "");
+    root.querySelectorAll("[data-p]").forEach((i) => (i.value = M[i.dataset.p]));
+    root.querySelectorAll("[data-t]").forEach((b) => b.classList.toggle("on", !!M[b.dataset.t]));
+    root.querySelectorAll("[data-orient]").forEach((b) => b.classList.toggle("on", (b.dataset.orient === "stand") === M.stand));
+    root.querySelectorAll("[data-light]").forEach((b) => b.classList.toggle("on", b.dataset.light === `${M.candleD},${M.socket}`));
+    syncHouse();
     for (const k of ["width", "height", "base"]) out(`o-r-${k}`, R[k]);
     out("o-r-smooth", R.smooth ? `${R.smooth}` : "בלי", "");
     for (const k of ["width", "height"]) out(`o-s-${k}`, S[k]);
@@ -26,7 +36,7 @@ export function createMaker({ $, toast, fmt, openBuffer }) {
     tab = t;
     root.querySelectorAll("[data-tab]").forEach((b) => b.classList.toggle("on", b.dataset.tab === t));
     root.querySelectorAll("[data-pane]").forEach((p) => (p.hidden = p.dataset.pane !== t));
-    history.replaceState(null, "", `?make=${t}`);
+    history.replaceState(null, "", t === "menorah" ? designURL() : `?make=${t}`);
     if (t !== "menorah" && !img[t]) return useSample(t);
     schedule(0);
   }
@@ -36,11 +46,111 @@ export function createMaker({ $, toast, fmt, openBuffer }) {
   root.querySelectorAll("[data-rp]").forEach((i) => i.addEventListener("input", () => { R[i.dataset.rp] = +i.value; syncOutputs(); schedule(); }));
   root.querySelectorAll("[data-sp]").forEach((i) => i.addEventListener("input", () => { S[i.dataset.sp] = +i.value; syncOutputs(); drawSil(); schedule(); }));
   root.querySelectorAll("[data-t]").forEach((b) => b.addEventListener("click", () => {
-    const k = b.dataset.t, on = !b.classList.contains("on");
-    b.classList.toggle("on", on);
-    if (k === "lay") M.stand = !on; else M[k] = on;
-    schedule(0);
+    M[b.dataset.t] = !M[b.dataset.t]; syncOutputs(); schedule(0);
   }));
+  root.querySelectorAll("[data-orient]").forEach((b) => b.addEventListener("click", () => { M.stand = b.dataset.orient === "stand"; syncOutputs(); schedule(0); }));
+  root.querySelectorAll("[data-light]").forEach((b) => b.addEventListener("click", () => {
+    [M.candleD, M.socket] = b.dataset.light.split(",").map(Number); syncOutputs(); schedule(0);
+  }));
+  root.querySelectorAll("[data-sub]").forEach((b) => b.addEventListener("click", () => {
+    root.querySelectorAll("[data-sub]").forEach((x) => x.classList.toggle("on", x === b));
+    root.querySelectorAll("[data-subpane]").forEach((p) => (p.hidden = p.dataset.subpane !== b.dataset.sub));
+  }));
+
+  // ---------- עורך הבית ----------
+  const opts = { roof: ROOFS, niche: NICHES, win: WINDOWS, stairs: STAIRS, light: LIGHTS };
+  root.querySelectorAll("[data-hs]").forEach((el) => {
+    el.innerHTML = Object.entries(opts[el.dataset.hs]).map(([v, t]) => `<option value="${v}">${t}</option>`).join("");
+    el.addEventListener("change", () => {
+      const h = M.houses[sel], k = el.dataset.hs;
+      if (k === "light" && el.value === "shamash") M.houses.forEach((x) => { if (x.light === "shamash") x.light = "candle"; });
+      h[k] = el.value;
+      syncOutputs(); schedule(0);
+    });
+  });
+  root.querySelectorAll("[data-h-r]").forEach((i) => i.addEventListener("input", () => {
+    M.houses[sel][i.dataset.hR] = +i.value; syncHouse(); schedule();
+  }));
+  const num = (i) => M.houses.length - i; // מספור מימין לשמאל, כמו קריאה בעברית
+  function syncHouse() {
+    const h = M.houses[sel];
+    if (!h) return;
+    $("houseName").textContent = `בית ${num(sel)} מתוך ${M.houses.length}`;
+    root.querySelectorAll("[data-hs]").forEach((el) => (el.value = h[el.dataset.hs]));
+    root.querySelectorAll("[data-h-r]").forEach((i) => (i.value = h[i.dataset.hR]));
+    const o = (k, v) => { const e = root.querySelector(`[data-ho="${k}"]`); if (e) e.textContent = v; };
+    o("w", `${fmt(h.w, 1)}`); o("h", `${fmt(h.h, 1)}`); o("roofH", `${fmt(h.roofH, 1)}`);
+    o("nw", `${Math.round(h.nw * 100)}%`); o("nh", `${fmt(h.nh, 1)}`); o("fz", `${fmt(h.fz, 1)}`);
+    o("nx", h.nx === 0 ? "מרכז" : h.nx > 0 ? `ימינה ${Math.round(h.nx * 100)}%` : `שמאלה ${Math.round(-h.nx * 100)}%`);
+    $("fzRow").hidden = M.aligned;
+    root.querySelectorAll("[data-h]").forEach((b) => {
+      const a = b.dataset.h;
+      b.disabled = (a === "right" && sel === M.houses.length - 1) || (a === "left" && sel === 0) || (a === "del" && M.houses.length <= 2) || (a === "dup" && M.houses.length >= 14);
+    });
+    drawFacadeNow();
+  }
+  root.querySelectorAll("[data-h]").forEach((b) => b.addEventListener("click", () => {
+    const a = b.dataset.h, H = M.houses;
+    // השרטוט משמאל לימין: "ימינה" מגדיל את האינדקס
+    if (a === "right" && sel < H.length - 1) { [H[sel], H[sel + 1]] = [H[sel + 1], H[sel]]; sel++; }
+    if (a === "left" && sel > 0) { [H[sel], H[sel - 1]] = [H[sel - 1], H[sel]]; sel--; }
+    if (a === "dup" && H.length < 14) { H.splice(sel + 1, 0, { ...H[sel], light: H[sel].light === "shamash" ? "candle" : H[sel].light }); sel++; }
+    if (a === "del" && H.length > 2) { H.splice(sel, 1); sel = Math.min(sel, H.length - 1); }
+    syncOutputs(); schedule(0);
+  }));
+  function drawFacadeNow() { hitMap = drawFacade($("facade"), M, sel); }
+  $("facade").addEventListener("click", (e) => {
+    const c = e.currentTarget, r = c.getBoundingClientRect(), x = ((e.clientX - r.left) / r.width) * c.width;
+    const i = hitMap.findIndex(([a, b]) => x >= a && x <= b);
+    if (i >= 0) {
+      sel = i; syncHouse();
+      root.querySelector('[data-sub="house"]').click();
+    }
+  });
+  root.querySelectorAll("[data-m]").forEach((b) => b.addEventListener("click", async () => {
+    const a = b.dataset.m;
+    if (a === "image") { M = fresh(); sel = 0; toast("חזרה למידות שבתמונה", 1800); }
+    if (a === "seed") M.seed = (M.seed * 7 + 13) % 99991;
+    if (a === "shuffle") shuffle();
+    if (a === "link") {
+      const url = new URL(designURL(), location.href).href;
+      try { await navigator.clipboard.writeText(url); toast("הקישור לעיצוב הועתק", 2200); }
+      catch { prompt("הקישור לעיצוב:", url); }
+      return;
+    }
+    syncOutputs(); schedule(0);
+  }));
+  // וריאציה: אותם בתים, גגות, נישות וגבהים אחרים. 8 נרות ושמש נשמרים
+  function shuffle() {
+    const r = rng(Date.now() % 100000), pick = (o) => { const k = Object.keys(o); return k[(r() * k.length) | 0]; };
+    M.houses = M.houses.map((h) => {
+      const sh = h.light === "shamash";
+      const n = { ...h, h: Math.max(28, Math.min(80, h.h * (0.8 + r() * 0.4))), roof: sh ? "flat" : pick(ROOFS),
+        roofH: 4 + r() * 9, niche: sh ? "none" : ["rect", "arch", "gable"][(r() * 3) | 0], nw: 0.62 + r() * 0.25,
+        nh: 18 + r() * 24, win: sh ? "slot" : ["none", "rect", "arch", "round"][(r() * 4) | 0], stairs: sh ? "none" : r() < 0.25 ? (r() < 0.5 ? "left" : "right") : "none" };
+      if (sh) n.h = Math.max(...M.houses.map((x) => x.h)) * 1.25;
+      return n;
+    });
+  }
+  // העיצוב נשמר בקישור ובמכשיר
+  function diff() {
+    const d = {};
+    for (const [k, v] of Object.entries(M)) if (k !== "houses" && v !== MENORAH_DEFAULTS[k]) d[k] = v;
+    if (JSON.stringify(M.houses) !== JSON.stringify(IMAGE_HOUSES)) d.houses = M.houses.map((h) => Object.fromEntries(Object.entries(h).map(([k, v]) => [k, typeof v === "number" ? +v.toFixed(3) : v])));
+    return d;
+  }
+  function designURL() {
+    const d = diff();
+    return Object.keys(d).length ? `?make=menorah&d=${encodeURIComponent(btoa(JSON.stringify(d)))}` : "?make=menorah";
+  }
+  function loadDesign() {
+    try {
+      const q = new URLSearchParams(location.search).get("d");
+      const d = q ? JSON.parse(atob(q)) : JSON.parse(localStorage.getItem("madpeset.menorah") || "null");
+      if (!d) return null;
+      return { ...MENORAH_DEFAULTS, ...d, houses: (d.houses || IMAGE_HOUSES).map((h) => ({ ...IMAGE_HOUSES[0], ...h })) };
+    } catch { return null; }
+  }
   root.querySelectorAll("[data-r]").forEach((b) => b.addEventListener("click", () => {
     R.mode = b.dataset.r; R.invert = R.mode === "litho";
     root.querySelectorAll("[data-r]").forEach((x) => x.classList.toggle("on", x === b));
@@ -124,9 +234,13 @@ export function createMaker({ $, toast, fmt, openBuffer }) {
       if (tab === "menorah") {
         const wasm = await loadManifold();
         const r = await buildMenorah(M, wasm);
-        pos = r.pos; name = `חנוכיית בתים ${M.width} מ"מ${M.stand ? "" : " (על הגב)"}`;
-        extra = menorahChecks(r.info);
-        $("menorahInfo").innerHTML = `<b>${r.info.lights} נרות ושמש.</b> ${M.aligned ? `שורת הנרות בגובה <b>${fmt(r.info.rowHeight)} מ"מ</b>, השמש בראש המגדל.` : "כל נר בגובה של הנישה שלו, כמו בתמונה."} ${M.stand ? "בעמידה יש תליות בתקרות הנישות. <b>שוכבת על הגב</b> מורידה אותן כמעט לאפס." : "על הגב: הנישות פתוחות למעלה, וכמעט בלי תמיכות."}`;
+        pos = r.pos; name = `חנוכיית בתים ${Math.round(r.layout.W * r.layout.s)} מ"מ${M.stand ? " (עומדת)" : ""}`;
+        extra = r.info;
+        const nLights = M.houses.filter((h) => h.light === "candle").length;
+        $("menorahInfo").innerHTML = `<b>${M.houses.length} בתים, ${nLights} נרות${M.houses.some((h) => h.light === "shamash") ? " ושמש" : ""}.</b> ${M.aligned ? `שורת הנרות בגובה <b>${fmt(r.layout.row * r.layout.hs)} מ"מ</b>.` : "כל נר בגובה הרצפה של הבית שלו."} ${r.info.some((c) => c.st === "bad") ? "<span class=\"bad\">יש בעיה בבקרה: לפרטים לוחצים על השורה האדומה.</span>" : ""}`;
+        $("printInfo").innerHTML = M.stand ? "<b>עומדת:</b> התקרות של הנישות מודפסות באוויר, ויש יותר תליות. אפשר, עם גישור או תמיכות." : "<b>על הגב:</b> הגב על המשטח והנישות פתוחות למעלה. כמעט בלי תליות ובלי תמיכות.";
+        try { localStorage.setItem("madpeset.menorah", JSON.stringify(diff())); } catch {}
+        history.replaceState(null, "", designURL());
       } else if (tab === "relief") {
         if (!img.relief) return;
         const g = imageToGray(img.relief.el, 220);
@@ -156,17 +270,6 @@ export function createMaker({ $, toast, fmt, openBuffer }) {
       busy = false;
       if (again) { again = false; schedule(0); }
     }
-  }
-
-  function menorahChecks(info) {
-    const c = [];
-    c.push({ st: "info", k: "נרות", v: `${info.lights} + שמש`,
-      how: M.aligned ? "שמונה שקעים באותו גובה ובשורה אחת, והשמש גבוה מהם, בראש המגדל." : "גובה כל נר לפי הנישה בתמונה. אם חשוב שהנרות יהיו בשורה אחת ובגובה אחד, מפעילים \"שורה אחת\"." });
-    c.push({ st: info.minClear < 30 ? "warn" : "ok", k: "מקום מעל הלהבה", v: `${fmt(info.minClear)} עד ${fmt(info.maxClear)} מ"מ`,
-      how: "המרחק מרצפת הנישה לתקרה שלה. PLA מתרכך בכ-60 מעלות: להבה אמיתית קרובה לתקרה תעוות אותה. הנחה זהירה: נרות LED, או גביע מתכת ונר קצר בנישות הגבוהות." });
-    c.push({ st: "info", k: "שקע לנר", v: `קוטר ${fmt(M.candleD)} · עומק ${fmt(M.socket, 0)} מ"מ`,
-      how: "המדפסת מוסיפה כ-0.2 מ\"מ לקיר: אם הנר נכנס בדוחק, מגדילים את הקוטר בחצי מ\"מ. קוטר הנרות משתנה בין יצרנים, ולכן מודדים לפני." });
-    return c;
   }
 
   syncOutputs();
