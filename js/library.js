@@ -11,7 +11,7 @@ export const BUILTIN = "builtin";
 // כל קובץ שייך לנושא, לפי מה שנוצר או לפי השם. ספרייה ששמה מתאים לנושא מקבלת את הקבצים שלו.
 export const TOPICS = [
   { id: "menorah", name: "חנוכיה", words: ["חנוכ", "חנוכיה", "חנוכייה", "menorah", "hanuk"] },
-  { id: "israel", name: "ארץ ישראל", words: ["ארץ ישראל", "ישראל", "מפה", "טופוגרפ", "israel", "topo"] },
+  { id: "israel", name: "ארץ ישראל", words: ["ארץ ישראל", "ישראל", "מפה", "מפת", "טופוגרפ", "israel", "topo"] },
   { id: "relief", name: "תבליטים", words: ["תבליט", "ליטופן", "relief", "litho"] },
   { id: "silhouette", name: "צלליות", words: ["צללית", "צלליות", "silhouette"] },
 ];
@@ -20,6 +20,17 @@ export function topicOf(text) {
   return TOPICS.find((x) => x.words.some((w) => t.includes(w)))?.id || null;
 }
 export const fileTopic = (f) => f.meta?.topic || topicOf(`${f.name} ${f.note || ""}`);
+// תגיות: כל הנושאים שהקובץ שייך אליהם, לא רק הראשון. חנוכייה בצללית היא גם חנוכיה וגם צללית
+export function topicsOf(text) {
+  const t = String(text || "").toLowerCase();
+  return TOPICS.filter((x) => x.words.some((w) => t.includes(w))).map((x) => x.id);
+}
+export function fileTopics(f) {
+  const s = new Set(topicsOf(`${f.name} ${f.note || ""}`));
+  if (f.meta?.topic) s.add(f.meta.topic);
+  return TOPICS.map((x) => x.id).filter((id) => s.has(id));
+}
+export const topicName = (id) => TOPICS.find((x) => x.id === id)?.name || id;
 // האם הקובץ שייך לספרייה: לפי הנושא, ואם לספרייה אין נושא מוכר, לפי מילה משותפת בשם
 export function belongs(file, folderName) {
   const ft = topicOf(folderName);
