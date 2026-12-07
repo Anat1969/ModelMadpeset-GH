@@ -15,12 +15,12 @@ function toJpeg(img, maxSide = 1280) {
   return { data: c.toDataURL("image/jpeg", 0.86).split(",")[1], w: c.width, h: c.height };
 }
 
-export async function detectUnits(img) {
+export async function detectUnits(img, mode) {
   const j = toJpeg(img);
   const r = await fetch(FN, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: KEY, Authorization: `Bearer ${KEY}` },
-    body: JSON.stringify({ image: j.data }),
+    body: JSON.stringify({ image: j.data, ...(mode ? { mode } : {}) }),
   });
   const d = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(d.error || `הזיהוי נכשל (${r.status})`);
@@ -100,4 +100,52 @@ export function drawDetection(canvas, img, det) {
     g.fillStyle = "#fff"; g.font = "bold 12px Heebo, sans-serif"; g.textAlign = "center";
     g.fillText(String((det.units.length - i)), X((u.x0 + u.x1) / 2), Y(u.ground) + 14);
   });
+}
+
+// ---------- עומק מתמונה מהצד ----------
+// התמונה מהצד נותנת יחס: עומק לגובה. הגובה כבר ידוע מהחזית (heightMm), ולכן העומק יוצא במ"מ.
+// הנחה: הצילום ניצב לצד. בצילום אלכסוני העומק נראה גדול מדי, ולכן הקוד מזהיר ולא מתקן.
+export const detectSide = (img) => detectUnits(img, "side");
+export function sideToParams(det, heightMm) {
+  if (det.view === "none") throw new Error(det.reading || "לא נמצא גוף בתמונה");
+  if (det.view === "front") throw new Error("זו תמונה של החזית. לעומק צריך תמונה מהצד, מקצה החנוכייה");
+  const W = det.w, H = det.h;
+  const hpx = (det.ground - det.top) * H;
+  if (hpx < 20) throw new Error("הגוף קטן מדי בתמונה כדי למדוד");
+  const k = heightMm / hpx; // מ"מ לפיקסל, לפי הגובה
+  const depthRaw = Math.abs(det.x_back - det.x_front) * W * k;
+  let plinthRaw = det.plinth ? Math.max(0, (det.ground - det.plinth_top) * H * k) : 0;
+  if (plinthRaw < 1) { det.plinth = false; plinthRaw = 0; } // בסיס שנראה אבל בלי גובה מדיד: לא נוגעים בבסיס
+  const dir = det.front_side === "left" ? -1 : 1; // הבליטה של הבסיס קדימה, מעבר לחזית
+  const overRaw = det.plinth ? Math.max(0, (det.plinth_front - det.x_front) * W * dir * k) : 0;
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const depth = clamp(Math.round(depthRaw), 16, 60);
+  const plinth = det.plinth ? clamp(Math.round(plinthRaw * 2) / 2, 0, 10) : 0;
+  const plinthOver = det.plinth ? clamp(Math.round(overRaw * 2) / 2, 0, 8) : 3;
+  return { depth, plinth, plinthOver, raw: { depth: depthRaw, plinth: plinthRaw, over: overRaw }, clamped: depth !== Math.round(depthRaw) };
+}
+export function drawSide(canvas, img, det) {
+  const g = canvas.getContext("2d");
+  const r = Math.min(canvas.width / img.width, canvas.height / img.height);
+  const w = img.width * r, h = img.height * r, ox = (canvas.width - w) / 2, oy = (canvas.height - h) / 2;
+  g.clearRect(0, 0, canvas.width, canvas.height);
+  g.drawImage(img, ox, oy, w, h);
+  g.fillStyle = "rgba(0,0,0,.35)"; g.fillRect(ox, oy, w, h);
+  if (det.x_front == null) return;
+  const X = (f) => ox + f * w, Y = (f) => oy + f * h;
+  g.lineWidth = 2; g.strokeStyle = "#ff7a1a";
+  const xa = Math.min(det.x_front, det.x_back), xb = Math.max(det.x_front, det.x_back);
+  g.strokeRect(X(xa), Y(det.top), X(xb) - X(xa), Y(det.plinth ? det.plinth_top : det.ground) - Y(det.top));
+  if (det.plinth) {
+    g.strokeStyle = "#fff"; g.setLineDash([4, 3]);
+    const pa = Math.min(det.plinth_front, xa), pb = Math.max(det.plinth_front, xb);
+    g.strokeRect(X(pa), Y(det.plinth_top), X(pb) - X(pa), Y(det.ground) - Y(det.plinth_top));
+    g.setLineDash([]);
+  }
+  // חץ העומק, וסימן החזית
+  const yA = Y(det.top) - 10;
+  g.strokeStyle = "#fff"; g.beginPath(); g.moveTo(X(xa), yA); g.lineTo(X(xb), yA); g.stroke();
+  g.fillStyle = "#fff"; g.font = "bold 12px Heebo, sans-serif"; g.textAlign = "center";
+  g.fillText("עומק", (X(xa) + X(xb)) / 2, yA - 5);
+  g.fillText("חזית", X(det.x_front), Y(det.ground) + 14);
 }

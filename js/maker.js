@@ -1,7 +1,7 @@
 // מסך "יצירה מתמונה": מחוונים, טעינת תמונה, ויצירה חיה שנפתחת ישר בבקרה.
 import { loadManifold, buildRelief, buildSilhouette, imageToGray, toSTL, rng, RELIEF_DEFAULTS, SIL_DEFAULTS } from "./make.js";
-import { detectUnits, unitsToHouses, drawDetection } from "./detect.js";
-import { buildMenorah, drawFacade, facadeImage, MENORAH_DEFAULTS, IMAGE_HOUSES, ROOFS, NICHES, WINDOWS, LIGHTS, STAIRS } from "./menorah.js";
+import { detectUnits, unitsToHouses, drawDetection, detectSide, sideToParams, drawSide } from "./detect.js";
+import { buildMenorah, layout, drawFacade, facadeImage, MENORAH_DEFAULTS, IMAGE_HOUSES, ROOFS, NICHES, WINDOWS, LIGHTS, STAIRS } from "./menorah.js";
 
 export function createMaker({ $, toast, fmt, openBuffer }) {
   const root = $("maker");
@@ -145,6 +145,40 @@ export function createMaker({ $, toast, fmt, openBuffer }) {
     }
   }
 
+  // ---------- עומק מתמונה מהצד ----------
+  // הגובה הכולל של החנוכייה כפי שהיא מעוצבת עכשיו, במ"מ: הנקודה הגבוהה ביותר בחזית
+  function heightMm() {
+    const L = layout(M);
+    const zs = L.houses.flatMap((b) => [b.poly, ...b.extra].flat().map((p) => p[1]));
+    return Math.max(...zs) * L.hs;
+  }
+  const sideBtns = () => root.querySelectorAll('[data-pick="side"], [data-pick="detect"], [data-m="detect-sample"]');
+  async function side(el, name) {
+    const box = $("detectBox"), info = $("detectInfo");
+    box.hidden = false;
+    drawSide($("detectPrev"), el, {});
+    info.innerHTML = `<b>מודד עומק ב"${name}"…</b> בדרך כלל 5 עד 15 שניות.`;
+    sideBtns().forEach((b) => (b.disabled = true));
+    try {
+      const det = await detectSide(el);
+      drawSide($("detectPrev"), el, det);
+      const H = heightMm(), before = M.depth;
+      const r = sideToParams(det, H);
+      M.depth = r.depth;
+      if (det.plinth) { M.plinth = r.plinth; M.plinthOver = r.plinthOver; }
+      if (M.back > M.depth - 6) M.back = Math.max(1.2, M.depth - 6);
+      const warn = det.view === "oblique" ? ` <span class="bad">הצילום באלכסון, ולכן העומק כנראה גדול מהאמת.</span> כדאי לצלם ניצב לצד.` : "";
+      const cl = r.clamped ? ` <span class="bad">נמדד ${fmt(r.raw.depth)} מ"מ, מחוץ לטווח, והוגבל ל-${r.depth}.</span>` : "";
+      info.innerHTML = `<b>עומק ${r.depth} מ"מ</b> (היה ${before}).${det.plinth ? ` <b>בסיס ${fmt(r.plinth)} מ"מ</b>, בולט ${fmt(r.plinthOver)} מ"מ קדימה.` : ""} ${det.reading ? det.reading.replace(/[.\s]*$/, ".") : ""}${warn}${cl}`
+        + `<br><span class="hint">איך נמדד: הגובה הכולל בעיצוב הוא <b>${fmt(H)} מ"מ</b>. היחס בין העומק לגובה בתמונה הופך אותו למ"מ. <b>הערכה</b>, לא מדידה: בכתום הגוף, בלבן הבסיס. מנוע: ${det.engine === "claude" ? "Claude" : "Gemini"}.</span>`;
+      syncOutputs(); schedule(0);
+    } catch (e) {
+      info.innerHTML = `<span class="bad">המדידה לא הצליחה: ${e.message}</span> העומק הקודם נשאר.`;
+    } finally {
+      sideBtns().forEach((b) => (b.disabled = false));
+    }
+  }
+
   // וריאציה: אותם בתים, גגות, נישות וגבהים אחרים. 8 נרות ושמש נשמרים
   function shuffle() {
     const r = rng(Date.now() % 100000), pick = (o) => { const k = Object.keys(o); return k[(r() * k.length) | 0]; };
@@ -195,6 +229,7 @@ export function createMaker({ $, toast, fmt, openBuffer }) {
     if (!f) return;
     const el = await loadImg(URL.createObjectURL(f));
     if (pickFor === "detect") return detect(el, f.name.replace(/\.[^.]+$/, ""));
+    if (pickFor === "side") return side(el, f.name.replace(/\.[^.]+$/, ""));
     setImage(pickFor || tab, el, f.name.replace(/\.[^.]+$/, ""));
   });
   // הדבקה של תמונה כשהמסך פתוח
