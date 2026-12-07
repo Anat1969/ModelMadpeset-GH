@@ -289,7 +289,8 @@ export function createMaker({ $, toast, fmt, openBuffer }) {
       const keepView = key === lastKey;
       lastKey = key;
       const buffer = toSTL(pos, "madpeset");
-      await openBuffer(buffer, name, "stl", {}, { pos, extra, keepView, quiet: true, view });
+      const topic = tab === "menorah" ? "menorah" : tab === "relief" ? "relief" : "silhouette";
+      await openBuffer(buffer, name, "stl", {}, { pos, extra, keepView, quiet: true, view, topic, design: tab === "menorah" ? designURL() : undefined });
       if (first) toast("נוצר. הבקרה ושכבות ההדפסה מוכנות", 2200);
     } catch (e) {
       console.error(e);
