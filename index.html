@@ -27,6 +27,8 @@
     </button>
     <div class="menu" id="menu" hidden>
       <button data-act="open">פתיחת קובץ מהמחשב</button>
+      <button data-act="make">יצירה מתמונה</button>
+      <button data-act="download">הורדת הקובץ הפתוח</button>
       <button data-act="shot">שמירת תמונה של התצוגה</button>
       <button data-act="about">איך זה עובד</button>
       <div class="ver">גרסה <span id="ver"></span></div>
@@ -40,10 +42,12 @@
     <div class="drop" id="drop">
       <div class="drop-card">
         <h1>רואים מה יודפס, <mark>לפני</mark> שמדפיסים</h1>
-        <p>גוררים לכאן קובץ <b>STL, 3MF, OBJ או PLY</b>, מדביקים אותו, או לוחצים.</p>
+        <p>גוררים לכאן קובץ <b>STL, 3MF, OBJ או PLY</b>, מדביקים אותו, או לוחצים.
+          אין קובץ? <b>יוצרים אותו מתמונה</b>.</p>
         <p class="sub">האפליקציה מעמידה את המודל על משטח המדפסת שלך, בודקת אטימות, מידות ותליות, ומציגה את ההדפסה שכבה אחרי שכבה.</p>
         <div class="drop-acts">
           <button class="btn primary" id="pickBtn">בחירת קובץ</button>
+          <button class="btn" id="makeBtn">יצירה מתמונה</button>
           <button class="btn" id="demoBtn">פתיחת מפת ארץ ישראל</button>
         </div>
       </div>
@@ -67,6 +71,76 @@
   </section>
 
   <aside class="side">
+    <section class="panel maker" id="maker" hidden>
+      <header class="panel-h">
+        <h2>יצירה מתמונה</h2>
+        <div class="lib-acts">
+          <button class="btn small primary" id="dlBtn" title="הורדת הקובץ שנוצר, להדפסה או לבדיקה חוזרת">הורדת STL</button>
+          <button class="sq x" id="makerClose" aria-label="סגירה" title="סגירה"><svg viewBox="0 0 24 24" width="16" height="16"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2"/></svg></button>
+        </div>
+      </header>
+      <div class="tabs" role="tablist">
+        <button class="chip on" data-tab="menorah">חנוכיית בתים</button>
+        <button class="chip" data-tab="relief">תבליט או ליטופן</button>
+        <button class="chip" data-tab="sil">צללית</button>
+      </div>
+
+      <div class="tab" data-pane="menorah">
+        <div class="ref">
+          <img src="assets/hanukiya.webp" alt="חנוכיית הבתים: התמונה שממנה נמדדו הפרופורציות">
+          <p><b>מהתמונה לגוף:</b> רוחב, גובה וגג של כל בית נמדדו מהתמונה. הנישות נחתכות לעומק, ושקע לנר נקדח ברצפה של כל נישה.</p>
+        </div>
+        <div class="form">
+          <label>רוחב <output id="o-width"></output><input type="range" data-p="width" min="160" max="250" step="5" value="240"></label>
+          <label>עומק <output id="o-depth"></output><input type="range" data-p="depth" min="24" max="50" step="1" value="38"></label>
+          <label>קוטר הנר <output id="o-candleD"></output><input type="range" data-p="candleD" min="6" max="14" step="0.5" value="10"></label>
+          <label>עומק השקע <output id="o-socket"></output><input type="range" data-p="socket" min="5" max="12" step="1" value="8"></label>
+          <div class="toggles">
+            <button class="chip on" data-t="aligned" title="שמונה נרות בשורה אחת ובגובה אחד, והשמש בולט מעליהם">שורה אחת</button>
+            <button class="chip on" data-t="texture" title="גומות קטנות בחזית, כמו אבן נקבובית">מרקם אבן</button>
+            <button class="chip" data-t="lay" title="הדפסה כשהגב על המשטח: הנישות פתוחות למעלה, כמעט בלי תליות">שוכבת על הגב</button>
+          </div>
+          <p class="mk-info" id="menorahInfo"></p>
+        </div>
+      </div>
+
+      <div class="tab" data-pane="relief" hidden>
+        <div class="src">
+          <canvas id="reliefPrev" width="160" height="160"></canvas>
+          <div>
+            <button class="btn small" data-pick="relief">תמונה מהמחשב</button>
+            <button class="btn small ghost" data-sample="relief">תמונת החנוכייה</button>
+            <p class="hint">כל פיקסל הופך לגובה. <b>תבליט</b>: הבהיר גבוה. <b>ליטופן</b>: הכהה עבה, ונראה כשמאירים מאחור.</p>
+          </div>
+        </div>
+        <div class="form">
+          <div class="toggles"><button class="chip on" data-r="relief">תבליט</button><button class="chip" data-r="litho">ליטופן</button></div>
+          <label>רוחב <output id="o-r-width"></output><input type="range" data-rp="width" min="40" max="240" step="5" value="120"></label>
+          <label>הפרש גובה <output id="o-r-height"></output><input type="range" data-rp="height" min="0.8" max="10" step="0.2" value="3.2"></label>
+          <label>בסיס <output id="o-r-base"></output><input type="range" data-rp="base" min="0.4" max="4" step="0.2" value="0.8"></label>
+          <label>החלקה <output id="o-r-smooth"></output><input type="range" data-rp="smooth" min="0" max="4" step="1" value="1"></label>
+        </div>
+      </div>
+
+      <div class="tab" data-pane="sil" hidden>
+        <div class="src">
+          <canvas id="silPrev" width="160" height="160"></canvas>
+          <div>
+            <button class="btn small" data-pick="sil">תמונה מהמחשב</button>
+            <button class="btn small ghost" data-sample="sil">שרטוט החנוכייה</button>
+            <p class="hint">סף הבהירות קובע מה הצורה. <b>השחור בתצוגה</b> הוא מה שיודפס, מוחלץ לגובה. עובד הכי טוב עם שרטוט, לוגו או צללית על רקע נקי.</p>
+          </div>
+        </div>
+        <div class="form">
+          <label>סף <output id="o-s-threshold"></output><input type="range" data-sp="threshold" min="0.05" max="0.95" step="0.01" value="0.5"></label>
+          <label>רוחב <output id="o-s-width"></output><input type="range" data-sp="width" min="40" max="240" step="5" value="140"></label>
+          <label>גובה <output id="o-s-height"></output><input type="range" data-sp="height" min="1" max="40" step="0.5" value="6"></label>
+          <label>לוח בסיס <output id="o-s-base"></output><input type="range" data-sp="base" min="0" max="4" step="0.5" value="0"></label>
+          <div class="toggles"><button class="chip" data-st="invert">היפוך: הבהיר הוא הצורה</button></div>
+        </div>
+      </div>
+    </section>
+
     <section class="panel" id="checks">
       <header class="panel-h">
         <h2 id="verdict">בקרה</h2>
@@ -104,6 +178,7 @@
 </main>
 
 <input type="file" id="fileInput" accept=".stl,.3mf,.obj,.ply" hidden>
+<input type="file" id="imgInput" accept="image/*" hidden>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <dialog id="about">
@@ -113,6 +188,7 @@
     <li>המודל <b>נעמד על המשטח</b> של המדפסת שבחרת, בנקודה הנמוכה שלו.</li>
     <li>הבקרה בודקת <b>מידות, אטימות, כיוון פאות, שטח מגע ותליות</b>, ולכל בדיקה כתוב איך נבדקה.</li>
     <li>הסרגל למטה <b>חותך את המודל בגובה</b> של כל שכבה. הכתום הוא החתך: מה שהמדפסת מניחה באותה שכבה.</li>
+    <li><b>אין קובץ?</b> "יצירה מתמונה" בונה אותו בדפדפן: חנוכיית הבתים לפי מידות שנמדדו מהתמונה, תבליט או ליטופן מכל תמונה, או צללית מוחלצת. הקובץ נפתח ישר בבקרה, ויורד כ-STL.</li>
     <li><b>שומרים</b> בספרייה. הספרייה בענן, בלי כניסה, ונפתחת מכל מכשיר.</li>
   </ol>
   <p class="sub">משקל וזמן הם הערכה, לא חישוב של תוכנת חיתוך. המשקל: קליפה של 1.2 מ"מ במשקל מלא, והפנים לפי אחוז המילוי.</p>

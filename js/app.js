@@ -3,7 +3,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { analyze, estimate } from "./analyze.js";
 import { Library, BUILTIN } from "./library.js";
 
-const VERSION = "1.2 · 02.12.2026";
+const VERSION = "1.3 · 07.12.2026";
 const $ = (id) => document.getElementById(id);
 const fmt = (x, d = 1) => Number(x).toLocaleString("he-IL", { maximumFractionDigits: d, minimumFractionDigits: d });
 
@@ -150,10 +150,10 @@ function place(pos) {
   return pos;
 }
 
-async function openBuffer(buffer, name, format, from = {}) {
-  toast("טוען…", 0);
+async function openBuffer(buffer, name, format, from = {}, opt = {}) {
+  if (!opt.quiet) toast("טוען…", 0);
   try {
-    const pos = place(await parse(buffer, format));
+    const pos = place(opt.pos ? Float32Array.from(opt.pos) : await parse(buffer, format));
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
     geo.computeVertexNormals();
@@ -162,7 +162,7 @@ async function openBuffer(buffer, name, format, from = {}) {
     model.add(new THREE.Mesh(geo, solidMat), new THREE.Mesh(geo, capMat), new THREE.Mesh(geo, ghostMat));
     scene.add(model);
     stats = analyze(pos);
-    current = { buffer, name, format, ...from };
+    current = { buffer, name, format, ...from, extra: opt.extra };
     uni.zMin.value = 0; uni.zMax.value = stats.size[2];
     $("drop").classList.add("hidden");
     $("hud").hidden = false; $("layers").hidden = false;
@@ -172,9 +172,9 @@ async function openBuffer(buffer, name, format, from = {}) {
     setupLayers();
     renderChecks();
     renderLegend();
-    frame("iso");
+    if (!opt.keepView) frame(opt.view || "iso");
     markCurrent();
-    toast("נפתח. הבקרה מוכנה", 1800);
+    if (!opt.quiet) toast("נפתח. הבקרה מוכנה", 1800);
   } catch (e) {
     console.error(e);
     toast(`לא הצלחתי לפתוח את הקובץ: ${e.message}. נסי לייצא מחדש כ-STL בינארי.`, 6000);
@@ -273,6 +273,7 @@ function renderChecks() {
     v: stats.triangles.toLocaleString("he-IL"),
     how: `${stats.vertices.toLocaleString("he-IL")} קודקודים ייחודיים, ${stats.degenerate.toLocaleString("he-IL")} משולשים בלי שטח. גודל הקובץ ${fmt(current.buffer.byteLength / 1048576)} מ"ב.`,
   });
+  for (const c of current.extra || []) list.push(c);
   const bad = list.filter((c) => c.st === "bad").length, warn = list.filter((c) => c.st === "warn").length;
   const v = $("verdict");
   v.className = bad ? "bad" : warn ? "warn" : "ok";
@@ -410,6 +411,29 @@ $("saveBtn").addEventListener("click", async () => {
   } catch (err) { $("saveBtn").disabled = false; toast(`השמירה נכשלה: ${err.message}`, 6000); }
 });
 
+// ---------- יצירה מתמונה ----------
+let maker = null;
+async function openMaker(tab) {
+  $("maker").hidden = false;
+  $("library").hidden = true;
+  if (!maker) maker = (await import("./maker.js")).createMaker({ $, toast, fmt, openBuffer });
+  maker.show(tab || maker.tab || "menorah");
+}
+$("makerClose").addEventListener("click", () => {
+  $("maker").hidden = true; $("library").hidden = false;
+  if (new URLSearchParams(location.search).get("make")) history.replaceState(null, "", "./");
+});
+function download() {
+  if (!current) return toast("אין קובץ פתוח", 2500);
+  const l = document.createElement("a");
+  l.download = `${current.name}.${current.format}`;
+  l.href = URL.createObjectURL(new Blob([current.buffer], { type: "application/octet-stream" }));
+  l.click();
+  setTimeout(() => URL.revokeObjectURL(l.href), 4000);
+  toast(`ירד: ${current.name}.${current.format}`, 2500);
+}
+$("dlBtn").addEventListener("click", download);
+
 // ---------- תפריט ----------
 $("ver").textContent = VERSION;
 $("menuBtn").addEventListener("click", (e) => { e.stopPropagation(); $("menu").hidden = !$("menu").hidden; });
@@ -418,6 +442,8 @@ $("menu").addEventListener("click", (e) => {
   const a = e.target.closest("button")?.dataset.act;
   if (a === "open") $("fileInput").click();
   if (a === "about") $("about").showModal();
+  if (a === "make") openMaker();
+  if (a === "download") download();
   if (a === "shot") {
     const l = document.createElement("a");
     l.download = `${current?.name || "madpeset"}.png`; l.href = canvas.toDataURL("image/png"); l.click();
@@ -437,6 +463,7 @@ async function openBuiltin(file) {
   folderId = BUILTIN; await refreshLibrary();
   openBuffer(await lib.load(f), f.name, f.format, { libId: f.id });
 }
+$("makeBtn").addEventListener("click", () => openMaker("menorah"));
 $("demoBtn").addEventListener("click", () => openBuiltin("builtin:eretz-diagonal-terraced.stl"));
 
 (async () => {
@@ -446,8 +473,10 @@ $("demoBtn").addEventListener("click", () => openBuiltin("builtin:eretz-diagonal
   c.className = `cloud ${mode === "cloud" ? "on" : "local"}`;
   c.title = mode === "cloud" ? "כל קובץ נשמר בענן ונפתח מכל מכשיר, בלי כניסה" : "הענן עוד לא חובר. הקבצים נשמרים בדפדפן הזה בלבד";
   await refreshLibrary();
-  const q = new URLSearchParams(location.search).get("file");
-  if (q?.startsWith("builtin:")) openBuiltin(q);
+  const sp = new URLSearchParams(location.search);
+  const q = sp.get("file");
+  if (sp.get("make")) openMaker(sp.get("make"));
+  else if (q?.startsWith("builtin:")) openBuiltin(q);
   else if (q) {
     const f = (await lib.allFiles()).find((x) => x.id === q);
     if (f) { folderId = f.folder_id; await refreshLibrary(); openBuffer(await lib.load(f), f.name, f.format, { libId: f.id }); }
