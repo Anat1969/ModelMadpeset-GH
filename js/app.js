@@ -3,7 +3,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { analyze, estimate } from "./analyze.js";
 import { Library, BUILTIN } from "./library.js";
 
-const VERSION = "1.4 · 07.12.2026";
+const VERSION = "1.5 · 07.12.2026";
 const $ = (id) => document.getElementById(id);
 const fmt = (x, d = 1) => Number(x).toLocaleString("he-IL", { maximumFractionDigits: d, minimumFractionDigits: d });
 

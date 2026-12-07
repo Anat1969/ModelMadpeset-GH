@@ -205,7 +205,7 @@ export async function buildMenorah(params = {}, wasm) {
     const floor = b.lightZ * hs;
     sockets.push(k(k(Manifold.cylinder(P.socket + 0.6, rC, rC, 48)).translate([b.lightX * s, y, floor - P.socket])));
     lights.push({ house: L.houses.length - b.i, shamash, x: b.lightX * s, floor, clear: b.niche ? (b.niche.z1 - b.niche.z0) * hs : null,
-      room: b.niche ? (b.niche.x1 - b.niche.x0) * s * (b.stairs === "none" ? 1 : 1 - STAIR) : (b.x1 - b.x0) * s });
+      room: shamash || !b.niche ? (b.x1 - b.x0) * s : (b.niche.x1 - b.niche.x0) * s * (b.stairs === "none" ? 1 : 1 - STAIR) });
   }
   if (sockets.length) body = k(body.subtract(k(Manifold.union(sockets))));
   if (!P.stand) body = k(body.rotate([-90, 0, 0])); // על הגב: החזית למעלה

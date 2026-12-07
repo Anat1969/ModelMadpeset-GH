@@ -1,5 +1,6 @@
 // מסך "יצירה מתמונה": מחוונים, טעינת תמונה, ויצירה חיה שנפתחת ישר בבקרה.
 import { loadManifold, buildRelief, buildSilhouette, imageToGray, toSTL, rng, RELIEF_DEFAULTS, SIL_DEFAULTS } from "./make.js";
+import { detectUnits, unitsToHouses, drawDetection } from "./detect.js";
 import { buildMenorah, drawFacade, facadeImage, MENORAH_DEFAULTS, IMAGE_HOUSES, ROOFS, NICHES, WINDOWS, LIGHTS, STAIRS } from "./menorah.js";
 
 export function createMaker({ $, toast, fmt, openBuffer }) {
@@ -110,6 +111,7 @@ export function createMaker({ $, toast, fmt, openBuffer }) {
   root.querySelectorAll("[data-m]").forEach((b) => b.addEventListener("click", async () => {
     const a = b.dataset.m;
     if (a === "image") { M = fresh(); sel = 0; toast("חזרה למידות שבתמונה", 1800); }
+    if (a === "detect-sample") return detect(await loadImg("assets/hanukiya.webp"), "תמונת הדוגמה");
     if (a === "seed") M.seed = (M.seed * 7 + 13) % 99991;
     if (a === "shuffle") shuffle();
     if (a === "link") {
@@ -120,6 +122,29 @@ export function createMaker({ $, toast, fmt, openBuffer }) {
     }
     syncOutputs(); schedule(0);
   }));
+  // ---------- זיהוי מתמונה ----------
+  async function detect(el, name) {
+    const box = $("detectBox"), info = $("detectInfo");
+    box.hidden = false;
+    drawDetection($("detectPrev"), el, {});
+    info.innerHTML = `<b>מזהה בתים ב"${name}"…</b> בדרך כלל 5 עד 20 שניות.`;
+    root.querySelectorAll('[data-pick="detect"], [data-m="detect-sample"]').forEach((b) => (b.disabled = true));
+    try {
+      const det = await detectUnits(el);
+      drawDetection($("detectPrev"), el, det);
+      const { houses, added, seen } = unitsToHouses(det);
+      M.houses = houses; M.aligned = true; sel = 0;
+      const n = houses.length, num = (i) => n - i;
+      const add = added.length ? ` <b>הושלם בקוד:</b> ${added.map((a) => `${a.what} בבית ${num(a.i)}`).join(", ")}, כדי שיהיו 8 נרות ושמש.` : "";
+      info.innerHTML = `<b>זוהו ${n} בתים.</b> ${det.reading || ""}<br><span class="fact">בתמונה נראו ${seen.candles} נרות${seen.shamash ? " ושמש" : ""}.</span>${add} <span class="hint">המידות הן <b>הערכה</b> מהתמונה: בכתום גבולות הבתים, בלבן הנישות. מתקנים בעורך הבית. מנוע: ${det.engine === "claude" ? "Claude" : "Gemini"}.</span>`;
+      syncOutputs(); schedule(0);
+    } catch (e) {
+      info.innerHTML = `<span class="bad">הזיהוי לא הצליח: ${e.message}</span> העיצוב הקודם נשאר.`;
+    } finally {
+      root.querySelectorAll('[data-pick="detect"], [data-m="detect-sample"]').forEach((b) => (b.disabled = false));
+    }
+  }
+
   // וריאציה: אותם בתים, גגות, נישות וגבהים אחרים. 8 נרות ושמש נשמרים
   function shuffle() {
     const r = rng(Date.now() % 100000), pick = (o) => { const k = Object.keys(o); return k[(r() * k.length) | 0]; };
@@ -167,7 +192,10 @@ export function createMaker({ $, toast, fmt, openBuffer }) {
   root.querySelectorAll("[data-sample]").forEach((b) => b.addEventListener("click", () => useSample(b.dataset.sample)));
   $("imgInput").addEventListener("change", async (e) => {
     const f = e.target.files[0]; e.target.value = "";
-    if (f) setImage(pickFor || tab, await loadImg(URL.createObjectURL(f)), f.name.replace(/\.[^.]+$/, ""));
+    if (!f) return;
+    const el = await loadImg(URL.createObjectURL(f));
+    if (pickFor === "detect") return detect(el, f.name.replace(/\.[^.]+$/, ""));
+    setImage(pickFor || tab, el, f.name.replace(/\.[^.]+$/, ""));
   });
   // הדבקה של תמונה כשהמסך פתוח
   window.addEventListener("paste", async (e) => {
