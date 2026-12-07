@@ -1,9 +1,9 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { analyze, estimate } from "./analyze.js";
-import { Library, BUILTIN, topicOf, belongs } from "./library.js";
+import { Library, BUILTIN, TOPICS, topicOf, belongs, fileTopics, topicName } from "./library.js";
 
-const VERSION = "1.5 · 07.12.2026";
+const VERSION = "1.6 · 07.12.2026";
 const $ = (id) => document.getElementById(id);
 const fmt = (x, d = 1) => Number(x).toLocaleString("he-IL", { maximumFractionDigits: d, minimumFractionDigits: d });
 
@@ -166,7 +166,7 @@ async function openBuffer(buffer, name, format, from = {}, opt = {}) {
     uni.zMin.value = 0; uni.zMax.value = stats.size[2];
     $("drop").classList.add("hidden");
     $("hud").hidden = false; $("layers").hidden = false;
-    $("fileTitle").textContent = name;
+    $("fileTitle").textContent = name; $("fileTitle").hidden = false;
     document.title = `מדפסת: ${name}`;
     $("saveBtn").disabled = !!from.libId;
     setupLayers();
@@ -174,7 +174,9 @@ async function openBuffer(buffer, name, format, from = {}, opt = {}) {
     renderLegend();
     if (!opt.keepView) frame(opt.view || "iso");
     markCurrent();
-    if (!opt.quiet) toast("נפתח. הבקרה מוכנה", 1800);
+    $("dlPrint").disabled = false;
+    if (stageNow !== "create") setStage("check");
+    if (!opt.quiet) toast("נפתח. הבדיקה מוכנה", 1800);
   } catch (e) {
     console.error(e);
     toast(`לא הצלחתי לפתוח את הקובץ: ${e.message}. נסי לייצא מחדש כ-STL בינארי.`, 6000);
@@ -279,10 +281,49 @@ function renderChecks() {
   v.className = bad ? "bad" : warn ? "warn" : "ok";
   v.textContent = bad ? `דורש תיקון: ${bad} בעיות` : warn ? `אפשר להדפיס, עם ${warn} הערות` : "מוכן להדפסה";
   $("checksEmpty").hidden = true;
+  const st = $("st-check"), stb = st.closest("button");
+  st.textContent = bad ? `${bad} בעיות לתיקון` : warn ? `מוכן, ${warn} הערות` : "מוכן להדפסה";
+  stb.dataset.state = bad ? "bad" : warn ? "warn" : "ok";
+  $("checkNext").hidden = false;
+  $("checkNextTxt").innerHTML = bad ? `<b>${bad} בעיות</b> יופיעו גם בשלב ההדפסה, עם מה לעשות.` : `<b>השלב הבא:</b> מה להגדיר בתוכנת החיתוך, והורדה.`;
+  renderPrint({ p, s, n, oh, contactCm, est, watertight, orient, fits, scale, fitA });
   $("checkList").innerHTML = list.map((c) => `
     <li class="${c.st}"><span class="dot"></span><span class="k">${c.k}</span><span class="v">${c.v}</span><span class="how">איך נבדק: ${c.how}</span></li>`).join("");
 }
 $("checkList").addEventListener("click", (e) => e.target.closest("li")?.classList.toggle("open"));
+
+// ---------- שלב ההדפסה: מה להגדיר בתוכנת החיתוך ----------
+// הכללים נגזרים מהבדיקות. הספים הם כללי אצבע מקובלים להדפסת FDM ב-PLA, לא תוצאה של תוכנת חיתוך.
+function renderPrint(r) {
+  $("printEmpty").hidden = true;
+  ["printSum", "prepH", "printNext"].forEach((id) => ($(id).hidden = false));
+  const meters = r.est.grams / (1.24 * Math.PI * 0.0875 ** 2) / 100; // פילמנט 1.75 מ"מ
+  $("printSum").innerHTML = [
+    ["זמן", `כ-${fmt(r.est.hours)}`, "שעות"],
+    ["פילמנט", `כ-${Math.round(r.est.grams)}`, `גרם · ${fmt(meters, 0)} מ'`],
+    ["שכבות", r.n.toLocaleString("he-IL"), `× ${layerH()} מ"מ`],
+    ["גובה", fmt(r.s[2]), 'מ"מ'],
+  ].map(([k, v, u]) => `<div><small>${k}</small><b>${v}</b><span>${u}</span></div>`).join("");
+  const L = layerH(), inf = Math.round(parseFloat($("infill").value) * 100);
+  const steps = [];
+  if (!r.watertight) steps.push({ st: "bad", k: "קודם לתקן", v: "הקובץ לא אטום", how: "תוכנת החיתוך עלולה לדלג על חלקים. מתקנים בתוכנת החיתוך (Repair) או ייצוא מחדש מהמקור." });
+  if (!r.orient) steps.push({ st: "bad", k: "קודם לתקן", v: "פאות הפוכות", how: "רוב תוכנות החיתוך מתקנות לבד. אם החיתוך נראה חסר, מתקנים במקור." });
+  if (!r.fits) steps.push({ st: "bad", k: "קנה מידה", v: `${r.scale}%`, how: `המודל גדול מ-${r.p.name}. מקטינים ל-${r.scale}% או מחלקים לחלקים.` });
+  else steps.push({ st: "ok", k: "הנחה על המשטח", v: r.fitA ? "כמו שהוא" : "סיבוב 90°", how: `נכנס ל-${r.p.name}. התחתית בתצוגה היא מה שיושב על המשטח.` });
+  steps.push(r.oh < 3 ? { st: "ok", k: "תמיכות", v: "בלי", how: `רק ${fmt(r.oh)}% מהשטח תלוי. אפשר בלי תמיכות.` }
+    : r.oh < 12 ? { st: "warn", k: "תמיכות", v: "רק נוגעות במשטח", how: `${fmt(r.oh)}% מהשטח תלוי. בוחרים Supports: build plate only, ובודקים בתצוגה המקדימה של החיתוך.` }
+    : { st: "bad", k: "תמיכות", v: "חובה, עץ", how: `${fmt(r.oh)}% מהשטח תלוי. בוחרים Tree supports. או מסובבים את המודל כך שפחות ממנו תלוי.` });
+  steps.push(r.contactCm < 1 ? { st: "warn", k: "הדבקה", v: "Brim של 5 מ\"מ", how: `רק ${fmt(r.contactCm)} סמ"ר נוגעים במשטח. שוליים סביב הבסיס מונעים התנתקות.` }
+    : { st: "ok", k: "הדבקה", v: "בלי תוספת", how: `${fmt(r.contactCm)} סמ"ר נוגעים במשטח. מספיק בלי Brim.` });
+  steps.push({ st: "info", k: "גובה שכבה", v: `${L} מ"מ`, how: L <= 0.12 ? "פרטים עדינים, ההדפסה ארוכה בערך פי 1.6." : L >= 0.28 ? "מהיר, השכבות ייראו. מתאים לטיוטה." : "האיזון המקובל בין דיוק לזמן." });
+  steps.push({ st: "info", k: "מילוי", v: `${inf}%`, how: inf >= 100 ? "מלא: כבד וחזק, לחלקים קטנים או נושאי משקל." : inf <= 10 ? "קל ומהיר, לחפץ נוי." : "מספיק לחפץ שמחזיקים ביד." });
+  steps.push({ st: "info", k: "חומר", v: "PLA", how: current.topic === "menorah" || topicOf(current.name) === "menorah" ? "ההערכה מניחה PLA, שמתרכך מעל כ-60°. לנרות אמיתיים עדיף גביעי מתכת בשקעים, או נורות LED." : "ההערכה מניחה PLA, החומר הנפוץ והקל להדפסה." });
+  steps.push({ st: "info", k: "אחרון", v: "הורדה וחיתוך", how: "מורידים את הקובץ, פותחים ב-Bambu Studio, PrusaSlicer או Cura, ומגדירים את אותם ערכים." });
+  $("prepList").innerHTML = steps.map((c, i) => `<li class="${c.st}"><i>${i + 1}</i><span class="k">${c.k}</span><span class="v">${c.v}</span><span class="how">${c.how}</span></li>`).join("");
+  const bad = steps.filter((c) => c.st === "bad").length;
+  $("printTitle").textContent = bad ? `הדפסה: ${bad} דברים לפני` : "הדפסה: מוכן";
+  $("st-print").textContent = `כ-${fmt(r.est.hours)} שעות · ${Math.round(r.est.grams)} גרם`;
+}
 
 function renderLegend() {
   const h = $("colorMode").dataset.mode === "height";
@@ -342,24 +383,39 @@ let folderId = null, folderList = [];
 async function refreshLibrary() {
   folderList = await lib.folders();
   if (!folderList.some((f) => f.id === folderId)) folderId = folderList[0]?.id;
+  await renderTopics();
+  $("folders").classList.toggle("dim", !!topicId);
   $("folders").innerHTML = folderList.map((f) =>
     `<button class="folder ${f.id === folderId ? "on" : ""}" data-id="${f.id}">${esc(f.name)}<small>${f.count}</small></button>`).join("");
-  const files = await lib.files(folderId);
+  const files = topicId ? allLib.filter((f) => fileTopics(f).includes(topicId)) : await lib.files(folderId);
+  $("st-library").textContent = `${lib.mode === "cloud" ? "בענן" : "במכשיר"} · ${allLib.length.toLocaleString("he-IL")} קבצים`;
   $("files").innerHTML = files.length ? files.map((f) => `
     <li data-id="${f.id}" class="${current?.libId === f.id ? "cur" : ""}">
-      <span class="n">${esc(f.name)}</span>
+      <span class="n">${esc(f.name)}${fileTopics(f).map((t) => `<em class="tag">${topicName(t)}</em>`).join("")}</span>
       <span class="m">${f.format.toUpperCase()}${f.size_bytes ? ` · ${fmt(f.size_bytes / 1048576)} מ"ב` : ""}${f.meta?.size ? ` · ${f.meta.size.map((x) => Math.round(x)).join("×")} מ"מ` : ""}${f.meta?.watertight === false ? " · לא אטום" : ""}${f.note ? ` · ${esc(f.note)}` : ""}</span>
       ${f.builtin ? "" : `<span class="acts">${f.meta?.design ? `<button data-a="edit" title="פתיחה בעורך החנוכייה, עם אותן מידות">עריכה</button>` : ""}<button data-a="rename">שם</button><button data-a="move">העברה</button><button data-a="del">מחיקה</button></span>`}
     </li>`).join("") : `<li class="empty">הספרייה ריקה. פותחים קובץ ולוחצים "שמירה בספרייה".</li>`;
   libFiles = files;
 }
-let libFiles = [];
+let libFiles = [], allLib = [], topicId = null;
+// תגיות: כל נושא הוא מבט על כל הספריות. קובץ יכול להופיע בכמה נושאים, בלי להעתיק אותו
+async function renderTopics() {
+  allLib = [...(await lib.files(BUILTIN).catch(() => [])), ...(await lib.allFiles())];
+  const count = (id) => allLib.filter((f) => fileTopics(f).includes(id)).length;
+  const list = TOPICS.map((t) => ({ ...t, n: count(t.id) })).filter((t) => t.n);
+  $("topics").innerHTML = list.length ? `<span>נושאים</span>` + list.map((t) =>
+    `<button class="chip ${t.id === topicId ? "on" : ""}" data-topic="${t.id}" title="כל הקבצים בנושא, מכל הספריות">${t.name} <small>${t.n}</small></button>`).join("") : "";
+}
+$("topics").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-topic]"); if (!b) return;
+  topicId = topicId === b.dataset.topic ? null : b.dataset.topic; refreshLibrary();
+});
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 function markCurrent() { document.querySelectorAll("#files li[data-id]").forEach((li) => li.classList.toggle("cur", li.dataset.id === current?.libId)); }
 
 $("folders").addEventListener("click", (e) => {
   const b = e.target.closest(".folder"); if (!b) return;
-  folderId = b.dataset.id; refreshLibrary();
+  folderId = b.dataset.id; topicId = null; refreshLibrary();
 });
 $("files").addEventListener("click", async (e) => {
   const li = e.target.closest("li[data-id]"); if (!li) return;
@@ -415,7 +471,12 @@ function folderFor(topic) {
 $("saveBtn").addEventListener("click", async () => {
   if (!current) return;
   const topic = current.topic || topicOf(current.name);
-  let target = folderFor(topic) || folderId;
+  let target = folderFor(topic);
+  if (!target && topic && lib.mode === "cloud") {
+    // אין עדיין תיקייה לנושא: פותחים אותה, ומושכים אליה את הקבצים של הנושא
+    try { target = await lib.createFolder(topicName(topic)); await sortInto(target, topicName(topic)); folderList = await lib.folders(); } catch { target = null; }
+  }
+  target = target || folderId;
   if (target === BUILTIN) target = folderList.find((f) => !f.builtin)?.id;
   if (!target) return toast("צרי ספרייה קודם", 3000);
   const fname = folderList.find((f) => f.id === target)?.name;
@@ -437,15 +498,34 @@ $("saveBtn").addEventListener("click", async () => {
 // ---------- יצירה מתמונה ----------
 let maker = null;
 async function openMaker(tab) {
-  $("maker").hidden = false;
-  $("library").hidden = true;
+  if (stageNow !== "create") return setStage("create", tab);
   if (!maker) maker = (await import("./maker.js")).createMaker({ $, toast, fmt, openBuffer });
   maker.show(tab || maker.tab || "menorah");
 }
-$("makerClose").addEventListener("click", () => {
-  $("maker").hidden = true; $("library").hidden = false;
-  if (new URLSearchParams(location.search).get("make")) history.replaceState(null, "", "./");
+
+// ---------- שלבי העבודה: יצירה, בדיקה, הדפסה, וספרייה ----------
+const STAGES = { create: "maker", check: "checks", print: "print", library: "library" };
+let stageNow = null;
+function setStage(s, tab) {
+  if (!STAGES[s]) s = "library";
+  stageNow = s;
+  for (const [k, id] of Object.entries(STAGES)) $(id).hidden = k !== s;
+  document.querySelectorAll("#stages [data-stage]").forEach((b) => {
+    b.classList.toggle("on", b.dataset.stage === s);
+    if (b.dataset.stage === s) b.setAttribute("aria-current", "step"); else b.removeAttribute("aria-current");
+  });
+  document.querySelector(".side").scrollTop = 0;
+  if (s === "create") return openMaker(tab);
+  if (new URLSearchParams(location.search).get("make")) history.replaceState(null, "", current?.libId ? `?file=${encodeURIComponent(current.libId)}` : "./");
+}
+$("stages").addEventListener("click", (e) => { const b = e.target.closest("[data-stage]"); if (b) setStage(b.dataset.stage); });
+document.addEventListener("click", (e) => {
+  const g = e.target.closest("[data-go]")?.dataset.go; if (!g) return;
+  if (g === "open") $("fileInput").click(); else setStage(g);
 });
+$("dlPrint").addEventListener("click", download);
+$("savePrint").addEventListener("click", () => $("saveBtn").click());
+$("simBtn").addEventListener("click", () => $("playBtn").click());
 function download() {
   if (!current) return toast("אין קובץ פתוח", 2500);
   const l = document.createElement("a");
@@ -497,8 +577,9 @@ $("demoBtn").addEventListener("click", () => openBuiltin("builtin:eretz-diagonal
   c.title = mode === "cloud" ? "כל קובץ נשמר בענן ונפתח מכל מכשיר, בלי כניסה" : "הענן עוד לא חובר. הקבצים נשמרים בדפדפן הזה בלבד";
   await refreshLibrary();
   const sp = new URLSearchParams(location.search);
+  if (!sp.get("make") && !sp.get("file")) setStage("library");
   const q = sp.get("file");
-  if (sp.get("make")) openMaker(sp.get("make"));
+  if (sp.get("make")) setStage("create", sp.get("make"));
   else if (q?.startsWith("builtin:")) openBuiltin(q);
   else if (q) {
     const f = (await lib.allFiles()).find((x) => x.id === q);

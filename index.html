@@ -19,7 +19,12 @@
 <body>
 <header class="bar">
   <a class="brand" href="./" title="חזרה לבית">מדפסת<span>בקרה לפני הדפסה</span></a>
-  <div class="bar-mid" id="fileTitle">אין קובץ פתוח</div>
+  <nav class="stages" id="stages" aria-label="שלבי העבודה">
+    <button data-stage="create" title="שלב 1: יוצרים קובץ מתמונה או מהמחולל, או פותחים קובץ קיים"><i>1</i><span><b>יצירה</b><small id="st-create">מתמונה או ממחולל</small></span></button>
+    <button data-stage="check" title="שלב 2: בודקים אטימות, מידות, תליות ומגע עם המשטח"><i>2</i><span><b>בדיקה</b><small id="st-check">אין קובץ פתוח</small></span></button>
+    <button data-stage="print" title="שלב 3: מדפסת, שכבה ומילוי, מה להגדיר בתוכנת החיתוך, והורדה"><i>3</i><span><b>הדפסה</b><small id="st-print">הגדרות והורדה</small></span></button>
+    <button data-stage="library" class="go-lib" title="כל הקבצים, לפי נושאים"><i></i><span><b>ספרייה</b><small id="st-library">טוען…</small></span></button>
+  </nav>
   <div class="bar-end">
     <span class="cloud" id="cloudState" title="איפה נשמרת הספרייה">בודק חיבור…</span>
     <button class="sq" id="menuBtn" aria-label="תפריט" title="תפריט">
@@ -39,6 +44,7 @@
 <main class="layout">
   <section class="stage" id="stage">
     <canvas id="view"></canvas>
+    <div class="file-chip" id="fileTitle" hidden></div>
     <div class="drop" id="drop">
       <div class="drop-card">
         <h1>רואים מה יודפס, <mark>לפני</mark> שמדפיסים</h1>
@@ -75,8 +81,8 @@
       <header class="panel-h">
         <h2>יצירה מתמונה</h2>
         <div class="lib-acts">
+          <button class="btn small" data-go="check" title="שלב 2: הבדיקה של הקובץ שנוצר">לבדיקה</button>
           <button class="btn small primary" id="dlBtn" title="הורדת הקובץ שנוצר, להדפסה או לבדיקה חוזרת">הורדת STL</button>
-          <button class="sq x" id="makerClose" aria-label="סגירה" title="סגירה"><svg viewBox="0 0 24 24" width="16" height="16"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2"/></svg></button>
         </div>
       </header>
       <div class="tabs" role="tablist">
@@ -224,7 +230,21 @@
     <section class="panel" id="checks">
       <header class="panel-h">
         <h2 id="verdict">בקרה</h2>
-        <div class="printer">
+      </header>
+      <div class="empty-stage" id="checksEmpty">
+        <p>הבדיקות יופיעו כאן אחרי שנפתח קובץ.</p>
+        <div class="drop-acts"><button class="btn primary" data-go="open">פתיחת קובץ</button><button class="btn" data-go="create">יצירה מתמונה</button><button class="btn" data-go="library">מהספרייה</button></div>
+      </div>
+      <ol class="checks" id="checkList"></ol>
+      <div class="next" id="checkNext" hidden><span id="checkNextTxt"></span><button class="btn primary" data-go="print">להדפסה</button></div>
+    </section>
+
+    <section class="panel print" id="print" hidden>
+      <header class="panel-h">
+        <h2 id="printTitle">הדפסה</h2>
+        <div class="lib-acts"><button class="btn small primary" id="dlPrint" disabled title="הורדת הקובץ, לפתיחה בתוכנת החיתוך">הורדת הקובץ</button></div>
+      </header>
+        <div class="printer print-set">
           <select id="printer" aria-label="מדפסת"></select>
           <select id="layerH" aria-label="גובה שכבה">
             <option value="0.12">שכבה 0.12</option>
@@ -238,12 +258,20 @@
             <option value="1">מלא 100%</option>
           </select>
         </div>
-      </header>
-      <p class="hint" id="checksEmpty">הבדיקות יופיעו כאן אחרי שנפתח קובץ.</p>
-      <ol class="checks" id="checkList"></ol>
+      <div class="empty-stage" id="printEmpty">
+        <p>אחרי שנפתח קובץ, כאן מופיעים הזמן, המשקל, ומה להגדיר בתוכנת החיתוך.</p>
+        <div class="drop-acts"><button class="btn primary" data-go="open">פתיחת קובץ</button><button class="btn" data-go="library">מהספרייה</button></div>
+      </div>
+      <div class="print-sum" id="printSum" hidden></div>
+      <h3 class="prep-h" id="prepH" hidden>מה להגדיר בתוכנת החיתוך</h3>
+      <ol class="prep" id="prepList"></ol>
+      <div class="next" id="printNext" hidden>
+        <button class="btn" id="simBtn" title="מריצים את ההדפסה שכבה אחרי שכבה בתצוגה">הדמיית הדפסה</button>
+        <button class="btn" id="savePrint" title="שמירה בספרייה, בתיקיית הנושא">שמירה בספרייה</button>
+      </div>
     </section>
 
-    <section class="panel lib" id="library">
+    <section class="panel lib" id="library" hidden>
       <header class="panel-h">
         <h2>ספרייה</h2>
         <div class="lib-acts">
@@ -251,6 +279,7 @@
           <button class="btn small ghost" id="newFolderBtn">ספרייה חדשה</button>
         </div>
       </header>
+      <div class="topics" id="topics" aria-label="נושאים"></div>
       <div class="folders" id="folders"></div>
       <ul class="files" id="files"></ul>
     </section>

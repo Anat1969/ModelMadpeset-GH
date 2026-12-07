@@ -189,3 +189,68 @@ dialog .sub { color: var(--ink-2); font-size: 13px; }
 .src canvas { width: 120px; height: 120px; background: var(--air); border-radius: 4px; }
 .src .btn { margin: 0 0 6px 6px; }
 .src .hint { margin: 2px 0 0; font-size: 13px; }
+
+/* שלבי העבודה בסרגל: יצירה, בדיקה, הדפסה, ואחריהם הספרייה. השלב הנוכחי שחור, והמצב של כל שלב כתוב מתחתיו */
+.stages { flex: 1; display: flex; justify-content: center; align-items: stretch; gap: 4px; height: 100%; padding: 6px 0; min-width: 0; }
+.stages button { position: relative; display: flex; align-items: center; gap: 8px; border: 0; background: none; padding: 0 14px 0 16px; border-radius: 4px; text-align: right; min-width: 0; transition: background .12s; }
+.stages button:hover { background: var(--air); }
+.stages button i { font-style: normal; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 700; background: var(--air); color: var(--ink-2); flex: none; box-shadow: inset 0 0 0 1px var(--line); }
+.stages button span { display: flex; flex-direction: column; line-height: 1.15; min-width: 0; }
+.stages button b { font-size: 15px; font-weight: 700; }
+.stages button small { font-size: 11px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 150px; }
+.stages button + button:not(.go-lib)::before { content: ""; position: absolute; inset-inline-start: -4px; top: 50%; width: 4px; height: 1px; background: var(--ink-3); }
+.stages button.on { background: var(--ink); color: var(--paper); }
+.stages button.on i { background: var(--paper); color: var(--ink); box-shadow: none; }
+.stages button.on small { color: rgba(255,255,255,.7); }
+.stages button[data-state="ok"] i { box-shadow: inset 0 0 0 2px var(--ok); }
+.stages button[data-state="warn"] i { box-shadow: inset 0 0 0 2px #d4a106; }
+.stages button[data-state="bad"] i { box-shadow: inset 0 0 0 2px var(--bad); }
+.stages button[data-state="ok"] small { color: var(--ok); }
+.stages button[data-state="bad"] small { color: var(--bad); }
+.stages button.on[data-state] small { color: rgba(255,255,255,.8); }
+.stages .go-lib { margin-inline-start: 18px; }
+.stages .go-lib i { display: none; }
+.stages .go-lib::before { content: ""; position: absolute; inset-inline-start: -11px; top: 22%; bottom: 22%; width: 1px; background: var(--line); }
+
+.file-chip { position: absolute; bottom: 92px; inset-inline-start: 50%; transform: translateX(50%); background: rgba(255,255,255,.92); box-shadow: var(--shadow); border-radius: 4px; padding: 5px 12px; font-weight: 500; font-size: 14px; max-width: 46%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; z-index: 2; pointer-events: none; }
+
+/* מצב ריק בכל שלב: מה חסר, ומאיפה ממשיכים */
+.empty-stage { background: var(--air); border-radius: 4px; padding: 18px; text-align: center; color: var(--ink-2); }
+.empty-stage p { margin: 0; }
+.empty-stage .drop-acts { margin-top: 12px; }
+.empty-stage .btn { min-width: 100px; }
+
+/* המעבר לשלב הבא, בסוף כל פאנל */
+.next { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 13px; color: var(--ink-2); flex-wrap: wrap; }
+
+/* שלב ההדפסה */
+.print-set { margin-bottom: 10px; }
+.print-set select { flex: 1; min-width: 0; }
+.print-sum { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 12px; }
+.print-sum div { background: var(--air); border-radius: 4px; padding: 8px 10px; display: flex; flex-direction: column; }
+.print-sum small { font-size: 11px; color: var(--ink-3); }
+.print-sum b { font-size: 22px; font-weight: 800; line-height: 1.15; }
+.print-sum span { font-size: 11px; color: var(--ink-2); }
+.prep-h { font-size: 14px; margin: 4px 0 6px; }
+.prep { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.prep li { display: grid; grid-template-columns: 22px 1fr auto; gap: 0 10px; align-items: baseline; padding: 7px 10px; border-radius: 4px; background: var(--air); }
+.prep li i { font-style: normal; font-size: 12px; font-weight: 700; color: var(--ink-3); }
+.prep li .k { font-size: 14px; font-weight: 500; }
+.prep li .v { font-size: 14px; font-weight: 700; }
+.prep li .how { grid-column: 2 / 4; font-size: 12px; color: var(--ink-2); }
+.prep li.ok i { color: var(--ok); }
+.prep li.warn { background: var(--warn-bg); }
+.prep li.bad { background: var(--bad-bg); }
+.prep li.bad i, .prep li.bad .v { color: var(--bad); }
+
+/* נושאים כתגיות: מבט על כל הספריות */
+.topics { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+.topics > span { font-size: 12px; color: var(--ink-3); margin-inline-end: 2px; }
+.topics .chip { min-width: 0; background: var(--paper); box-shadow: inset 0 0 0 1px var(--line); }
+.topics .chip.on { background: var(--mark); box-shadow: none; color: var(--ink); }
+.topics small { opacity: .6; }
+.folders.dim .folder.on { background: var(--air); color: var(--ink); }
+.files .tag { font-style: normal; font-size: 11px; font-weight: 500; color: var(--ink-2); background: var(--air); border-radius: 3px; padding: 1px 6px; margin-inline-start: 6px; }
+
+@media (max-width: 1100px) { .stages button small { display: none; } .stages button { padding: 0 10px; } }
+@media (max-width: 700px) { .stages button b { font-size: 13px; } .stages .go-lib { margin-inline-start: 8px; } .brand span { display: none; } .print-sum { grid-template-columns: repeat(2, 1fr); } }
