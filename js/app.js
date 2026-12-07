@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { analyze, estimate } from "./analyze.js";
-import { Library, BUILTIN } from "./library.js";
+import { Library, BUILTIN, topicOf, belongs } from "./library.js";
 
 const VERSION = "1.5 · 07.12.2026";
 const $ = (id) => document.getElementById(id);
@@ -162,7 +162,7 @@ async function openBuffer(buffer, name, format, from = {}, opt = {}) {
     model.add(new THREE.Mesh(geo, solidMat), new THREE.Mesh(geo, capMat), new THREE.Mesh(geo, ghostMat));
     scene.add(model);
     stats = analyze(pos);
-    current = { buffer, name, format, ...from, extra: opt.extra };
+    current = { buffer, name, format, ...from, extra: opt.extra, topic: opt.topic, design: opt.design };
     uni.zMin.value = 0; uni.zMax.value = stats.size[2];
     $("drop").classList.add("hidden");
     $("hud").hidden = false; $("layers").hidden = false;
@@ -349,7 +349,7 @@ async function refreshLibrary() {
     <li data-id="${f.id}" class="${current?.libId === f.id ? "cur" : ""}">
       <span class="n">${esc(f.name)}</span>
       <span class="m">${f.format.toUpperCase()}${f.size_bytes ? ` · ${fmt(f.size_bytes / 1048576)} מ"ב` : ""}${f.meta?.size ? ` · ${f.meta.size.map((x) => Math.round(x)).join("×")} מ"מ` : ""}${f.meta?.watertight === false ? " · לא אטום" : ""}${f.note ? ` · ${esc(f.note)}` : ""}</span>
-      ${f.builtin ? "" : `<span class="acts"><button data-a="rename">שם</button><button data-a="move">העברה</button><button data-a="del">מחיקה</button></span>`}
+      ${f.builtin ? "" : `<span class="acts">${f.meta?.design ? `<button data-a="edit" title="פתיחה בעורך החנוכייה, עם אותן מידות">עריכה</button>` : ""}<button data-a="rename">שם</button><button data-a="move">העברה</button><button data-a="del">מחיקה</button></span>`}
     </li>`).join("") : `<li class="empty">הספרייה ריקה. פותחים קובץ ולוחצים "שמירה בספרייה".</li>`;
   libFiles = files;
 }
@@ -366,6 +366,7 @@ $("files").addEventListener("click", async (e) => {
   const f = libFiles.find((x) => x.id === li.dataset.id);
   const a = e.target.closest("button")?.dataset.a;
   try {
+    if (a === "edit") { location.href = f.meta.design; return; }
     if (a === "rename") {
       const n = prompt("שם חדש לקובץ", f.name);
       if (n && n.trim()) { await lib.renameFile(f.id, n.trim()); toast("נשמר"); refreshLibrary(); }
@@ -386,14 +387,35 @@ $("files").addEventListener("click", async (e) => {
   } catch (err) { toast(`הפעולה נכשלה: ${err.message}`, 5000); }
 });
 $("newFolderBtn").addEventListener("click", async () => {
-  const n = prompt("שם הספרייה החדשה");
+  const n = prompt("שם הספרייה החדשה. קבצים שמתאימים לנושא שלה יעברו אליה");
   if (!n || !n.trim()) return;
-  try { folderId = await lib.createFolder(n.trim()); toast("הספרייה נוצרה"); refreshLibrary(); }
-  catch (err) { toast(`לא נוצרה: ${err.message}`, 5000); }
+  try {
+    folderId = await lib.createFolder(n.trim());
+    const moved = await sortInto(folderId, n.trim());
+    toast(moved ? `הספרייה נוצרה, ו-${moved} קבצים בנושא שלה עברו אליה` : "הספרייה נוצרה", 3200);
+    refreshLibrary();
+  } catch (err) { toast(`לא נוצרה: ${err.message}`, 5000); }
 });
+// ספרייה חדשה: כל קובץ שמתאים לנושא שלה ועדיין יושב בספרייה בלי נושא, עובר אליה
+async function sortInto(id, name) {
+  const folders = await lib.folders();
+  const files = await lib.allFiles();
+  const topicFolder = new Map(folders.filter((f) => !f.builtin).map((f) => [f.id, topicOf(f.name)]));
+  let moved = 0;
+  for (const f of files) {
+    if (f.folder_id === id || topicFolder.get(f.folder_id)) continue; // כבר מסודר בנושא אחר, לא נוגעים
+    if (belongs(f, name)) { await lib.moveFile(f.id, id); moved++; }
+  }
+  return moved;
+}
+// השמירה הולכת לספרייה של הנושא, אם יש כזו
+function folderFor(topic) {
+  return topic ? folderList.find((f) => !f.builtin && topicOf(f.name) === topic)?.id : null;
+}
 $("saveBtn").addEventListener("click", async () => {
   if (!current) return;
-  let target = folderId;
+  const topic = current.topic || topicOf(current.name);
+  let target = folderFor(topic) || folderId;
   if (target === BUILTIN) target = folderList.find((f) => !f.builtin)?.id;
   if (!target) return toast("צרי ספרייה קודם", 3000);
   const fname = folderList.find((f) => f.id === target)?.name;
@@ -403,6 +425,7 @@ $("saveBtn").addEventListener("click", async () => {
     const meta = {
       size: stats.size.map((x) => +x.toFixed(2)), triangles: stats.triangles,
       watertight: stats.open === 0 && stats.nonManifold === 0, volume_cm3: +(Math.abs(stats.volume) / 1000).toFixed(2),
+      ...(topic ? { topic } : {}), ...(current.design ? { design: current.design } : {}),
     };
     const id = await lib.save(target, current.name, current.format, current.buffer, meta);
     current.libId = id; folderId = target;

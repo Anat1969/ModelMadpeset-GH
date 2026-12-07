@@ -7,6 +7,30 @@ const BUCKET = "madpeset-files";
 
 export const BUILTIN = "builtin";
 
+// ---------- נושאים ----------
+// כל קובץ שייך לנושא, לפי מה שנוצר או לפי השם. ספרייה ששמה מתאים לנושא מקבלת את הקבצים שלו.
+export const TOPICS = [
+  { id: "menorah", name: "חנוכיה", words: ["חנוכ", "חנוכיה", "חנוכייה", "menorah", "hanuk"] },
+  { id: "israel", name: "ארץ ישראל", words: ["ארץ ישראל", "ישראל", "מפה", "טופוגרפ", "israel", "topo"] },
+  { id: "relief", name: "תבליטים", words: ["תבליט", "ליטופן", "relief", "litho"] },
+  { id: "silhouette", name: "צלליות", words: ["צללית", "צלליות", "silhouette"] },
+];
+export function topicOf(text) {
+  const t = String(text || "").toLowerCase();
+  return TOPICS.find((x) => x.words.some((w) => t.includes(w)))?.id || null;
+}
+export const fileTopic = (f) => f.meta?.topic || topicOf(`${f.name} ${f.note || ""}`);
+// האם הקובץ שייך לספרייה: לפי הנושא, ואם לספרייה אין נושא מוכר, לפי מילה משותפת בשם
+export function belongs(file, folderName) {
+  const ft = topicOf(folderName);
+  if (ft) return fileTopic(file) === ft;
+  // שורש פשוט: בלי ו' החיבור ובלי סיומת רבים, כדי ש"גביעים" ימצא "גביע"
+  const stem = (w) => w.replace(/^ו(?=.{3})/, "").replace(/(ים|ות)$/, (m, _, o, str) => (str.length >= 5 ? "" : m));
+  const words = String(folderName).toLowerCase().split(/[\s,.:\-]+/).map(stem).filter((w) => w.length >= 3);
+  const name = String(file.name).toLowerCase();
+  return words.some((w) => name.includes(w));
+}
+
 async function rest(path) {
   const r = await fetch(`${URL_}/rest/v1/${path}`, { headers: H });
   if (!r.ok) throw new Error(`${r.status}`);
