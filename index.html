@@ -90,6 +90,14 @@
           <canvas id="facade" width="620" height="200" title="לוחצים על בית כדי לערוך אותו"></canvas>
           <img src="assets/hanukiya.webp" alt="התמונה שממנה נמדדו הבתים" title="התמונה שממנה נמדדו הבתים">
         </div>
+        <div class="detect" id="detectBox" hidden>
+          <canvas id="detectPrev" width="620" height="260"></canvas>
+          <p class="mk-info" id="detectInfo"></p>
+        </div>
+        <div class="presets detect-acts">
+          <button class="btn small primary" data-pick="detect" title="מעלים תמונה של בתים בשורה: חנוכייה, רחוב, דגם או שרטוט. הבינה מזהה את הבתים, והקוד בונה מהם גוף">זיהוי מתמונה</button>
+          <button class="btn small" data-m="detect-sample" title="זיהוי בתמונת החנוכייה שממנה התחלנו">זיהוי בתמונת הדוגמה</button>
+        </div>
         <div class="presets">
           <button class="btn small" data-m="image" title="כל הבתים והמידות כמו בתמונה">כמו בתמונה</button>
           <button class="btn small" data-m="shuffle" title="וריאציה חדשה על אותם בתים">וריאציה</button>
