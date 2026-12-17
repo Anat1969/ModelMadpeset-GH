@@ -19,7 +19,12 @@
 <body>
 <header class="bar">
   <a class="brand" href="./" title="חזרה לבית">מדפסת<span>בקרה לפני הדפסה</span></a>
-  <div class="bar-mid" id="fileTitle">אין קובץ פתוח</div>
+  <nav class="stages" id="stages" aria-label="שלבי העבודה">
+    <button data-stage="create" title="שלב 1: יוצרים קובץ מתמונה או מהמחולל, או פותחים קובץ קיים"><i>1</i><span><b>יצירה</b><small id="st-create">מתמונה או ממחולל</small></span></button>
+    <button data-stage="check" title="שלב 2: בודקים אטימות, מידות, תליות ומגע עם המשטח"><i>2</i><span><b>בדיקה</b><small id="st-check">אין קובץ פתוח</small></span></button>
+    <button data-stage="print" title="שלב 3: מדפסת, שכבה ומילוי, מה להגדיר בתוכנת החיתוך, והורדה"><i>3</i><span><b>הדפסה</b><small id="st-print">הגדרות והורדה</small></span></button>
+    <button data-stage="library" class="go-lib" title="כל הקבצים, לפי נושאים"><i></i><span><b>ספרייה</b><small id="st-library">טוען…</small></span></button>
+  </nav>
   <div class="bar-end">
     <span class="cloud" id="cloudState" title="איפה נשמרת הספרייה">בודק חיבור…</span>
     <button class="sq" id="menuBtn" aria-label="תפריט" title="תפריט">
@@ -27,6 +32,8 @@
     </button>
     <div class="menu" id="menu" hidden>
       <button data-act="open">פתיחת קובץ מהמחשב</button>
+      <button data-act="make">יצירה מתמונה</button>
+      <button data-act="download">הורדת הקובץ הפתוח</button>
       <button data-act="shot">שמירת תמונה של התצוגה</button>
       <button data-act="about">איך זה עובד</button>
       <div class="ver">גרסה <span id="ver"></span></div>
@@ -37,13 +44,16 @@
 <main class="layout">
   <section class="stage" id="stage">
     <canvas id="view"></canvas>
+    <div class="file-chip" id="fileTitle" hidden></div>
     <div class="drop" id="drop">
       <div class="drop-card">
         <h1>רואים מה יודפס, <mark>לפני</mark> שמדפיסים</h1>
-        <p>גוררים לכאן קובץ <b>STL, 3MF, OBJ או PLY</b>, מדביקים אותו, או לוחצים.</p>
+        <p>גוררים לכאן קובץ <b>STL, 3MF, OBJ או PLY</b>, מדביקים אותו, או לוחצים.
+          אין קובץ? <b>יוצרים אותו מתמונה</b>.</p>
         <p class="sub">האפליקציה מעמידה את המודל על משטח המדפסת שלך, בודקת אטימות, מידות ותליות, ומציגה את ההדפסה שכבה אחרי שכבה.</p>
         <div class="drop-acts">
           <button class="btn primary" id="pickBtn">בחירת קובץ</button>
+          <button class="btn" id="makeBtn">יצירה מתמונה</button>
           <button class="btn" id="demoBtn">פתיחת מפת ארץ ישראל</button>
         </div>
       </div>
@@ -67,10 +77,175 @@
   </section>
 
   <aside class="side">
+    <section class="panel maker" id="maker" hidden>
+      <header class="panel-h">
+        <h2>יצירה מתמונה</h2>
+        <div class="lib-acts">
+          <button class="btn small" data-go="check" title="שלב 2: הבדיקה של הקובץ שנוצר">לבדיקה</button>
+          <button class="btn small primary" id="dlBtn" title="הורדת הקובץ שנוצר, להדפסה או לבדיקה חוזרת">הורדת STL</button>
+        </div>
+      </header>
+      <div class="tabs" role="tablist">
+        <button class="chip on" data-tab="menorah">חנוכיית בתים</button>
+        <button class="chip" data-tab="relief">תבליט או ליטופן</button>
+        <button class="chip" data-tab="sil">צללית</button>
+      </div>
+
+      <div class="tab" data-pane="menorah">
+        <div class="facade">
+          <canvas id="facade" width="620" height="200" title="לוחצים על בית כדי לערוך אותו"></canvas>
+          <img src="assets/hanukiya.webp" alt="התמונה שממנה נמדדו הבתים" title="התמונה שממנה נמדדו הבתים">
+        </div>
+        <div class="detect" id="detectBox" hidden>
+          <canvas id="detectPrev" width="620" height="260"></canvas>
+          <p class="mk-info" id="detectInfo"></p>
+        </div>
+        <div class="presets detect-acts">
+          <button class="btn small primary" data-pick="detect" title="מעלים תמונה של בתים בשורה: חנוכייה, רחוב, דגם או שרטוט. הבינה מזהה את הבתים, והקוד בונה מהם גוף">זיהוי מתמונה</button>
+          <button class="btn small" data-m="detect-sample" title="זיהוי בתמונת החנוכייה שממנה התחלנו">זיהוי בתמונת הדוגמה</button>
+          <button class="btn small" data-pick="side" title="מעלים תמונה מהצד, מקצה החנוכייה. הבינה מוצאת חזית, גב ובסיס, והקוד ממיר את היחס לעומק במ&quot;מ">עומק מתמונה מהצד</button>
+        </div>
+        <div class="presets">
+          <button class="btn small" data-m="image" title="כל הבתים והמידות כמו בתמונה">כמו בתמונה</button>
+          <button class="btn small" data-m="shuffle" title="וריאציה חדשה על אותם בתים">וריאציה</button>
+          <button class="btn small" data-m="link" title="קישור שפותח בדיוק את העיצוב הזה">קישור לעיצוב</button>
+          <span class="hint" id="facadeHint">לוחצים על בית בשרטוט כדי לערוך אותו</span>
+        </div>
+        <div class="tabs sub" role="tablist">
+          <button class="chip on" data-sub="house">בית</button>
+          <button class="chip" data-sub="size">מידות</button>
+          <button class="chip" data-sub="light">אור</button>
+          <button class="chip" data-sub="base">בסיס ומרקם</button>
+          <button class="chip" data-sub="print">הדפסה</button>
+        </div>
+
+        <div class="sub-pane" data-subpane="house">
+          <div class="house-h">
+            <b id="houseName">בית</b>
+            <span class="house-acts">
+              <button class="chip" data-h="right" title="הזזה ימינה">ימינה</button>
+              <button class="chip" data-h="left" title="הזזה שמאלה">שמאלה</button>
+              <button class="chip" data-h="dup" title="שכפול הבית">שכפול</button>
+              <button class="chip" data-h="del" title="מחיקת הבית">מחיקה</button>
+            </span>
+          </div>
+          <div class="form">
+            <label class="sel">גג<select data-hs="roof"></select></label>
+            <label class="sel">נישה<select data-hs="niche"></select></label>
+            <label class="sel">חלון<select data-hs="win"></select></label>
+            <label class="sel">מדרגות<select data-hs="stairs"></select></label>
+            <label class="sel">אור<select data-hs="light"></select></label>
+            <label class="sel"><span></span></label>
+            <label>רוחב הבית <output data-ho="w"></output><input type="range" data-h-r="w" min="10" max="60" step="0.5"></label>
+            <label>גובה הקיר <output data-ho="h"></output><input type="range" data-h-r="h" min="15" max="120" step="0.5"></label>
+            <label>הגבהת הגג <output data-ho="roofH"></output><input type="range" data-h-r="roofH" min="0" max="25" step="0.5"></label>
+            <label>רוחב הנישה <output data-ho="nw"></output><input type="range" data-h-r="nw" min="0.3" max="0.95" step="0.01"></label>
+            <label>גובה הנישה <output data-ho="nh"></output><input type="range" data-h-r="nh" min="6" max="90" step="0.5"></label>
+            <label>הזזת הנישה <output data-ho="nx"></output><input type="range" data-h-r="nx" min="-1" max="1" step="0.05"></label>
+            <label id="fzRow">גובה הרצפה <output data-ho="fz"></output><input type="range" data-h-r="fz" min="0" max="60" step="0.5"></label>
+          </div>
+        </div>
+
+        <div class="sub-pane form" data-subpane="size" hidden>
+          <label>רוחב כולל <output id="o-width"></output><input type="range" data-p="width" min="120" max="300" step="5"></label>
+          <label>גובה <output id="o-hScale"></output><input type="range" data-p="hScale" min="60" max="160" step="5"></label>
+          <label>עומק <output id="o-depth"></output><input type="range" data-p="depth" min="16" max="60" step="1"></label>
+          <label>קיר אחורי <output id="o-back"></output><input type="range" data-p="back" min="1.2" max="10" step="0.2"></label>
+          <label>גגות <output id="o-roofScale"></output><input type="range" data-p="roofScale" min="0" max="2.5" step="0.05"></label>
+          <label>רוחב הנישות <output id="o-nicheW"></output><input type="range" data-p="nicheW" min="0.5" max="1.3" step="0.02"></label>
+          <label>גובה הנישות <output id="o-nicheH"></output><input type="range" data-p="nicheH" min="0.4" max="1.6" step="0.02"></label>
+          <div class="toggles">
+            <button class="chip on" data-t="stairs" title="מדרגות צמודות לקיר בתוך הנישות">מדרגות</button>
+            <button class="chip on" data-t="windows" title="חלונות מעל הנישות">חלונות</button>
+          </div>
+        </div>
+
+        <div class="sub-pane form" data-subpane="light" hidden>
+          <div class="toggles">
+            <button class="chip" data-light="10,8" title="נר חנוכה דק. הקוטר הוא הנחה: מודדים נר לפני">נר דק</button>
+            <button class="chip" data-light="13,8" title="נר שעווה עבה יותר. הנחה: מודדים לפני">נר עבה</button>
+            <button class="chip" data-light="16,10" title="גביע מתכת לנר. הנחה: מודדים את הגביע">גביע מתכת</button>
+            <button class="chip" data-light="24,5" title="נורת LED קטנה. הנחה: מודדים את הנורה">נורת LED</button>
+          </div>
+          <label>קוטר השקע <output id="o-candleD"></output><input type="range" data-p="candleD" min="4" max="40" step="0.5"></label>
+          <label>עומק השקע <output id="o-socket"></output><input type="range" data-p="socket" min="2" max="16" step="0.5"></label>
+          <label>גובה השורה <output id="o-row"></output><input type="range" data-p="row" min="4" max="45" step="0.5"></label>
+          <div class="toggles"><button class="chip on" data-t="aligned" title="שמונה נרות בשורה אחת ובגובה אחד, והשמש בולט מעליהם">שורה אחת</button></div>
+        </div>
+
+        <div class="sub-pane form" data-subpane="base" hidden>
+          <label>גובה הבסיס <output id="o-plinth"></output><input type="range" data-p="plinth" min="0" max="10" step="0.5"></label>
+          <label>בליטת הבסיס <output id="o-plinthOver"></output><input type="range" data-p="plinthOver" min="0" max="8" step="0.5"></label>
+          <label>גומות במרקם <output id="o-pits"></output><input type="range" data-p="pits" min="0" max="400" step="10"></label>
+          <label>גודל הגומות <output id="o-pitSize"></output><input type="range" data-p="pitSize" min="0.4" max="2.5" step="0.1"></label>
+          <div class="toggles"><button class="chip" data-m="seed" title="אותו מרקם, בפיזור אחר">פיזור אחר</button></div>
+        </div>
+
+        <div class="sub-pane" data-subpane="print" hidden>
+          <div class="toggles">
+            <button class="chip on" data-orient="back" title="הגב על המשטח, הנישות פתוחות למעלה">על הגב (מומלץ)</button>
+            <button class="chip" data-orient="stand" title="עומדת כמו על השולחן">עומדת</button>
+          </div>
+          <p class="mk-info" id="printInfo"></p>
+        </div>
+        <p class="mk-info" id="menorahInfo"></p>
+      </div>
+
+      <div class="tab" data-pane="relief" hidden>
+        <div class="src">
+          <canvas id="reliefPrev" width="160" height="160"></canvas>
+          <div>
+            <button class="btn small" data-pick="relief">תמונה מהמחשב</button>
+            <button class="btn small ghost" data-sample="relief">תמונת החנוכייה</button>
+            <p class="hint">כל פיקסל הופך לגובה. <b>תבליט</b>: הבהיר גבוה. <b>ליטופן</b>: הכהה עבה, ונראה כשמאירים מאחור.</p>
+          </div>
+        </div>
+        <div class="form">
+          <div class="toggles"><button class="chip on" data-r="relief">תבליט</button><button class="chip" data-r="litho">ליטופן</button></div>
+          <label>רוחב <output id="o-r-width"></output><input type="range" data-rp="width" min="40" max="240" step="5" value="120"></label>
+          <label>הפרש גובה <output id="o-r-height"></output><input type="range" data-rp="height" min="0.8" max="10" step="0.2" value="3.2"></label>
+          <label>בסיס <output id="o-r-base"></output><input type="range" data-rp="base" min="0.4" max="4" step="0.2" value="0.8"></label>
+          <label>החלקה <output id="o-r-smooth"></output><input type="range" data-rp="smooth" min="0" max="4" step="1" value="1"></label>
+        </div>
+      </div>
+
+      <div class="tab" data-pane="sil" hidden>
+        <div class="src">
+          <canvas id="silPrev" width="160" height="160"></canvas>
+          <div>
+            <button class="btn small" data-pick="sil">תמונה מהמחשב</button>
+            <button class="btn small ghost" data-sample="sil">שרטוט החנוכייה</button>
+            <p class="hint">סף הבהירות קובע מה הצורה. <b>השחור בתצוגה</b> הוא מה שיודפס, מוחלץ לגובה. עובד הכי טוב עם שרטוט, לוגו או צללית על רקע נקי.</p>
+          </div>
+        </div>
+        <div class="form">
+          <label>סף <output id="o-s-threshold"></output><input type="range" data-sp="threshold" min="0.05" max="0.95" step="0.01" value="0.5"></label>
+          <label>רוחב <output id="o-s-width"></output><input type="range" data-sp="width" min="40" max="240" step="5" value="140"></label>
+          <label>גובה <output id="o-s-height"></output><input type="range" data-sp="height" min="1" max="40" step="0.5" value="6"></label>
+          <label>לוח בסיס <output id="o-s-base"></output><input type="range" data-sp="base" min="0" max="4" step="0.5" value="0"></label>
+          <div class="toggles"><button class="chip" data-st="invert">היפוך: הבהיר הוא הצורה</button></div>
+        </div>
+      </div>
+    </section>
+
     <section class="panel" id="checks">
       <header class="panel-h">
         <h2 id="verdict">בקרה</h2>
-        <div class="printer">
+      </header>
+      <div class="empty-stage" id="checksEmpty">
+        <p>הבדיקות יופיעו כאן אחרי שנפתח קובץ.</p>
+        <div class="drop-acts"><button class="btn primary" data-go="open">פתיחת קובץ</button><button class="btn" data-go="create">יצירה מתמונה</button><button class="btn" data-go="library">מהספרייה</button></div>
+      </div>
+      <ol class="checks" id="checkList"></ol>
+      <div class="next" id="checkNext" hidden><span id="checkNextTxt"></span><button class="btn primary" data-go="print">להדפסה</button></div>
+    </section>
+
+    <section class="panel print" id="print" hidden>
+      <header class="panel-h">
+        <h2 id="printTitle">הדפסה</h2>
+        <div class="lib-acts"><button class="btn small primary" id="dlPrint" disabled title="הורדת הקובץ, לפתיחה בתוכנת החיתוך">הורדת הקובץ</button></div>
+      </header>
+        <div class="printer print-set">
           <select id="printer" aria-label="מדפסת"></select>
           <select id="layerH" aria-label="גובה שכבה">
             <option value="0.12">שכבה 0.12</option>
@@ -84,12 +259,20 @@
             <option value="1">מלא 100%</option>
           </select>
         </div>
-      </header>
-      <p class="hint" id="checksEmpty">הבדיקות יופיעו כאן אחרי שנפתח קובץ.</p>
-      <ol class="checks" id="checkList"></ol>
+      <div class="empty-stage" id="printEmpty">
+        <p>אחרי שנפתח קובץ, כאן מופיעים הזמן, המשקל, ומה להגדיר בתוכנת החיתוך.</p>
+        <div class="drop-acts"><button class="btn primary" data-go="open">פתיחת קובץ</button><button class="btn" data-go="library">מהספרייה</button></div>
+      </div>
+      <div class="print-sum" id="printSum" hidden></div>
+      <h3 class="prep-h" id="prepH" hidden>מה להגדיר בתוכנת החיתוך</h3>
+      <ol class="prep" id="prepList"></ol>
+      <div class="next" id="printNext" hidden>
+        <button class="btn" id="simBtn" title="מריצים את ההדפסה שכבה אחרי שכבה בתצוגה">הדמיית הדפסה</button>
+        <button class="btn" id="savePrint" title="שמירה בספרייה, בתיקיית הנושא">שמירה בספרייה</button>
+      </div>
     </section>
 
-    <section class="panel lib" id="library">
+    <section class="panel lib" id="library" hidden>
       <header class="panel-h">
         <h2>ספרייה</h2>
         <div class="lib-acts">
@@ -98,6 +281,7 @@
           <button class="btn small ghost" id="newFolderBtn">ספרייה חדשה</button>
         </div>
       </header>
+      <div class="topics" id="topics" aria-label="נושאים"></div>
       <div class="folders" id="folders"></div>
       <ul class="files" id="files"></ul>
     </section>
@@ -106,6 +290,7 @@
 
 <input type="file" id="fileInput" accept=".stl,.3mf,.obj,.ply" hidden>
 <input type="file" id="libInput" accept=".stl,.3mf,.obj,.ply" multiple hidden>
+<input type="file" id="imgInput" accept="image/*" hidden>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <dialog id="about">
@@ -115,6 +300,7 @@
     <li>המודל <b>נעמד על המשטח</b> של המדפסת שבחרת, בנקודה הנמוכה שלו.</li>
     <li>הבקרה בודקת <b>מידות, אטימות, כיוון פאות, שטח מגע ותליות</b>, ולכל בדיקה כתוב איך נבדקה.</li>
     <li>הסרגל למטה <b>חותך את המודל בגובה</b> של כל שכבה. הכתום הוא החתך: מה שהמדפסת מניחה באותה שכבה.</li>
+    <li><b>אין קובץ?</b> "יצירה מתמונה" בונה אותו בדפדפן: חנוכיית הבתים לפי מידות שנמדדו מהתמונה, תבליט או ליטופן מכל תמונה, או צללית מוחלצת. הקובץ נפתח ישר בבקרה, ויורד כ-STL.</li>
     <li><b>שומרים</b> בספרייה. הספרייה בענן, בלי כניסה, ונפתחת מכל מכשיר.</li>
   </ol>
   <p class="sub">משקל וזמן הם הערכה, לא חישוב של תוכנת חיתוך. המשקל: קליפה של 1.2 מ"מ במשקל מלא, והפנים לפי אחוז המילוי.</p>
