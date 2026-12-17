@@ -3,7 +3,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { analyze, estimate } from "./analyze.js";
 import { Library, BUILTIN, TOPICS, topicOf, belongs, fileTopics, topicName } from "./library.js";
 
-const VERSION = "1.8 · 17.12.2026";
+const VERSION = "1.9 · 17.12.2026";
 const $ = (id) => document.getElementById(id);
 const fmt = (x, d = 1) => Number(x).toLocaleString("he-IL", { maximumFractionDigits: d, minimumFractionDigits: d });
 
@@ -390,14 +390,17 @@ async function refreshLibrary() {
   const files = topicId ? allLib.filter((f) => fileTopics(f).includes(topicId)) : await lib.files(folderId);
   $("st-library").textContent = `${lib.mode === "cloud" ? "בענן" : "במכשיר"} · ${allLib.length.toLocaleString("he-IL")} קבצים`;
   $("files").innerHTML = files.length ? files.map((f) => `
-    <li data-id="${f.id}" class="${current?.libId === f.id ? "cur" : ""}">
+    <li data-id="${f.id}" class="${current?.libId === f.id ? "cur" : ""}${sel.has(f.id) ? " sel" : ""}">
+      <span class="pick${sel.has(f.id) ? " on" : ""}" title="סימון לסידור על פלטה"><input type="checkbox" aria-label="סימון ${esc(f.name)}" ${sel.has(f.id) ? "checked" : ""}><input class="qty" type="number" min="1" max="99" value="${sel.get(f.id)?.qty || 1}" aria-label="כמה מ${esc(f.name)}"></span>
       <span class="n">${esc(f.name)}${fileTopics(f).map((t) => `<em class="tag">${topicName(t)}</em>`).join("")}</span>
       <span class="m">${f.format.toUpperCase()}${f.size_bytes ? ` · ${fmt(f.size_bytes / 1048576)} מ"ב` : ""}${f.meta?.size ? ` · ${f.meta.size.map((x) => Math.round(x)).join("×")} מ"מ` : ""}${f.meta?.watertight === false ? " · לא אטום" : ""}${f.note ? ` · ${esc(f.note)}` : ""}</span>
       ${f.builtin ? "" : `<span class="acts">${f.meta?.design ? `<button data-a="edit" title="פתיחה בעורך החנוכייה, עם אותן מידות">עריכה</button>` : ""}<button data-a="rename">שם</button><button data-a="move">העברה</button><button data-a="del">מחיקה</button></span>`}
     </li>`).join("") : `<li class="empty">הספרייה ריקה. פותחים קובץ ולוחצים "שמירה בספרייה".</li>`;
   libFiles = files;
+  renderPlateBar();
 }
 let libFiles = [], allLib = [], topicId = null;
+const sel = new Map(); // קבצים מסומנים לפלטה: id -> { f, qty }
 // תגיות: כל נושא הוא מבט על כל הספריות. קובץ יכול להופיע בכמה נושאים, בלי להעתיק אותו
 async function renderTopics() {
   allLib = [...(await lib.files(BUILTIN).catch(() => [])), ...(await lib.allFiles())];
@@ -420,6 +423,14 @@ $("folders").addEventListener("click", (e) => {
 $("files").addEventListener("click", async (e) => {
   const li = e.target.closest("li[data-id]"); if (!li) return;
   const f = libFiles.find((x) => x.id === li.dataset.id);
+  if (e.target.closest(".pick")) {
+    if (e.target.type === "checkbox") {
+      if (e.target.checked) sel.set(f.id, { f, qty: +li.querySelector(".qty").value || 1 }); else sel.delete(f.id);
+      li.classList.toggle("sel", e.target.checked); li.querySelector(".pick").classList.toggle("on", e.target.checked);
+      renderPlateBar();
+    }
+    return;
+  }
   const a = e.target.closest("button")?.dataset.a;
   try {
     if (a === "edit") { location.href = f.meta.design; return; }
@@ -542,6 +553,63 @@ $("saveBtn").addEventListener("click", async () => {
     await refreshLibrary();
     toast(`נשמר ב"${fname}"${lib.mode === "local" ? " (במכשיר הזה)" : " (בענן)"}`, 2500);
   } catch (err) { $("saveBtn").disabled = false; toast(`השמירה נכשלה: ${err.message}`, 6000); }
+});
+
+// ---------- סידור כמה חלקים על פלטה אחת ----------
+$("files").addEventListener("input", (e) => {
+  if (!e.target.classList.contains("qty")) return;
+  const id = e.target.closest("li").dataset.id, it = sel.get(id);
+  if (it) { it.qty = Math.max(1, Math.min(99, +e.target.value || 1)); renderPlateBar(); }
+});
+function renderPlateBar() {
+  const parts = [...sel.values()].reduce((n, x) => n + x.qty, 0);
+  $("plateGo").hidden = !sel.size; $("plateHint").hidden = !!sel.size;
+  if (sel.size) $("plateSum").textContent = `${sel.size.toLocaleString("he-IL")} סוגים · ${parts.toLocaleString("he-IL")} חלקים לסידור`;
+}
+$("platePrinter").innerHTML = PRINTERS.map((p) => `<option value="${p.id}">${p.name}</option>`).join("");
+$("platePrinter").value = $("printer").value;
+$("platePrinter").addEventListener("change", () => { $("printer").value = $("platePrinter").value; $("printer").dispatchEvent(new Event("change")); });
+$("printer").addEventListener("change", () => { $("platePrinter").value = $("printer").value; });
+$("clearSel").addEventListener("click", () => { sel.clear(); refreshLibrary(); });
+$("plateBtn").addEventListener("click", () => {
+  setStage("library");
+  toast("מסמנים חלקים בספרייה, וכותבים כמה מכל אחד", 4000);
+});
+$("arrangeBtn").addEventListener("click", async () => {
+  const p = printer(), GAP = 5, MARGIN = 6;
+  try {
+    $("arrangeBtn").disabled = true;
+    toast("מסדר על הפלטה…", 0);
+    const items = [];
+    for (const { f, qty } of sel.values()) {
+      const pos = place(await parse(await lib.load(f), f.format));
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z1 = 0;
+      for (let i = 0; i < pos.length; i += 3) { x0 = Math.min(x0, pos[i]); x1 = Math.max(x1, pos[i]); y0 = Math.min(y0, pos[i + 1]); y1 = Math.max(y1, pos[i + 1]); z1 = Math.max(z1, pos[i + 2]); }
+      if (z1 > p.h) { toast(`"${f.name}" גבוה מהמדפסת (${fmt(z1, 0)} מ"מ מול ${p.h})`, 6000); return; }
+      for (let k = 0; k < qty; k++) items.push({ pos, w: x1 - x0, d: y1 - y0, name: f.name });
+    }
+    // סידור במדפים: מהעמוק לרדוד, ממלאים שורה ועוברים לבאה
+    items.sort((a, b) => b.d - a.d);
+    let x = MARGIN, y = MARGIN, shelf = 0; const placed = [];
+    for (const it of items) {
+      if (x + it.w > p.w - MARGIN) { x = MARGIN; y += shelf + GAP; shelf = 0; }
+      if (y + it.d > p.d - MARGIN) break;
+      placed.push({ it, cx: x + it.w / 2, cy: y + it.d / 2 });
+      x += it.w + GAP; shelf = Math.max(shelf, it.d);
+    }
+    if (!placed.length) { toast(`החלק הראשון גדול מהפלטה של ${p.name}`, 6000); return; }
+    const total = placed.reduce((n, q) => n + q.it.pos.length, 0), all = new Float32Array(total);
+    let o = 0;
+    for (const { it, cx, cy } of placed) {
+      for (let i = 0; i < it.pos.length; i += 3) { all[o++] = it.pos[i] + cx - p.w / 2; all[o++] = it.pos[i + 1] + cy - p.d / 2; all[o++] = it.pos[i + 2]; }
+    }
+    const { toSTL } = await import("./make.js");
+    const name = `פלטה: ${placed.length} חלקים`;
+    await openBuffer(toSTL(all, "plate"), name, "stl", {}, { pos: all, keepView: false });
+    const left = items.length - placed.length;
+    toast(left ? `סודרו ${placed.length} חלקים. ${left} לא נכנסו: מורידים כמות או בוחרים מדפסת גדולה` : `סודרו ${placed.length} חלקים על ${p.name}. הבדיקה מוכנה`, left ? 7000 : 3500);
+  } catch (err) { toast(`הסידור נכשל: ${err.message}`, 6000); }
+  finally { $("arrangeBtn").disabled = false; }
 });
 
 // ---------- יצירה מתמונה ----------

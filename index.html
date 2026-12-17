@@ -47,15 +47,26 @@
     <div class="file-chip" id="fileTitle" hidden></div>
     <div class="drop" id="drop">
       <div class="drop-card">
-        <h1>רואים מה יודפס, <mark>לפני</mark> שמדפיסים</h1>
-        <p>גוררים לכאן קובץ <b>STL, 3MF, OBJ או PLY</b>, מדביקים אותו, או לוחצים.
-          אין קובץ? <b>יוצרים אותו מתמונה</b>.</p>
-        <p class="sub">האפליקציה מעמידה את המודל על משטח המדפסת שלך, בודקת אטימות, מידות ותליות, ומציגה את ההדפסה שכבה אחרי שכבה.</p>
-        <div class="drop-acts">
-          <button class="btn primary" id="pickBtn">בחירת קובץ</button>
-          <button class="btn" id="makeBtn">יצירה מתמונה</button>
-          <button class="btn" id="demoBtn">פתיחת מפת ארץ ישראל</button>
+        <h1>שלוש דרכים להגיע <mark>לפלטה</mark></h1>
+        <p class="order">הסדר תמיד אותו דבר: <b>יצירה</b>, <b>בדיקה</b>, <b>הדפסה</b>. הספרייה היא המחסן של הקבצים.</p>
+        <div class="doors" id="doors">
+          <section class="door">
+            <h2>יש לי קובץ</h2>
+            <p>גוררים לכאן, מדביקים או בוחרים קובץ <b>STL, 3MF, OBJ או PLY</b>. הבדיקה מתחילה לבד.</p>
+            <button class="btn primary" id="pickBtn">בחירת קובץ</button>
+          </section>
+          <section class="door">
+            <h2>אין לי קובץ</h2>
+            <p><b>יוצרים אותו מתמונה</b>: חנוכיית בתים, תבליט או צללית. הקובץ נפתח ישר לבדיקה.</p>
+            <button class="btn" id="makeBtn">יצירה מתמונה</button>
+          </section>
+          <section class="door">
+            <h2>יש לי כמה חלקים</h2>
+            <p>בוחרים חלקים מהספרייה, <b>כמה מכל אחד</b>, והם מסתדרים על פלטה אחת לפי המדפסת.</p>
+            <button class="btn" id="plateBtn">סידור על פלטה</button>
+          </section>
         </div>
+        <p class="peek">רק להציץ? <button class="link" id="demoBtn">דוגמה: מפת ארץ ישראל</button></p>
       </div>
     </div>
     <div class="hud" id="hud" hidden>
@@ -281,6 +292,15 @@
           <button class="btn small ghost" id="newFolderBtn">ספרייה חדשה</button>
         </div>
       </header>
+      <div class="platebar" id="platebar">
+        <p class="hint" id="plateHint">לסידור כמה חלקים על פלטה אחת: מסמנים אותם, וכותבים כמה מכל אחד.</p>
+        <div class="plate-go" id="plateGo" hidden>
+          <span id="plateSum"></span>
+          <select id="platePrinter" aria-label="מדפסת לסידור"></select>
+          <button class="btn small primary" id="arrangeBtn">סידור על הפלטה</button>
+          <button class="btn small ghost" id="clearSel">ניקוי</button>
+        </div>
+      </div>
       <div class="topics" id="topics" aria-label="נושאים"></div>
       <div class="folders" id="folders"></div>
       <ul class="files" id="files"></ul>
@@ -295,13 +315,13 @@
 
 <dialog id="about">
   <h2>איך זה עובד</h2>
+  <p class="sub">שלוש דרכים להתחיל, ותמיד אותו סדר: יצירה, בדיקה, הדפסה.</p>
   <ol>
-    <li><b>מעלים</b> קובץ: גרירה, הדבקה או לחיצה.</li>
-    <li>המודל <b>נעמד על המשטח</b> של המדפסת שבחרת, בנקודה הנמוכה שלו.</li>
-    <li>הבקרה בודקת <b>מידות, אטימות, כיוון פאות, שטח מגע ותליות</b>, ולכל בדיקה כתוב איך נבדקה.</li>
-    <li>הסרגל למטה <b>חותך את המודל בגובה</b> של כל שכבה. הכתום הוא החתך: מה שהמדפסת מניחה באותה שכבה.</li>
-    <li><b>אין קובץ?</b> "יצירה מתמונה" בונה אותו בדפדפן: חנוכיית הבתים לפי מידות שנמדדו מהתמונה, תבליט או ליטופן מכל תמונה, או צללית מוחלצת. הקובץ נפתח ישר בבקרה, ויורד כ-STL.</li>
-    <li><b>שומרים</b> בספרייה. הספרייה בענן, בלי כניסה, ונפתחת מכל מכשיר.</li>
+    <li><b>יש לי קובץ:</b> גוררים, מדביקים או בוחרים. הוא נעמד על משטח המדפסת, והבקרה בודקת <b>מידות, אטימות, כיוון פאות, מגע עם המשטח ותליות</b>. לכל בדיקה כתוב איך נבדקה.</li>
+    <li><b>אין לי קובץ:</b> "יצירה מתמונה" בונה אותו בדפדפן: חנוכיית בתים לפי מידות מהתמונה, תבליט או ליטופן, או צללית. הקובץ נפתח ישר בבדיקה.</li>
+    <li><b>יש לי כמה חלקים:</b> בספרייה מסמנים חלקים וכמה מכל אחד, והם מסתדרים על פלטה אחת לפי המדפסת. מקבלים קובץ אחד, ובודקים אותו כמו כל קובץ.</li>
+    <li><b>הסרגל למטה</b> חותך את המודל בגובה של כל שכבה. הכתום הוא מה שהמדפסת מניחה באותה שכבה.</li>
+    <li><b>בהדפסה</b> בוחרים מדפסת, שכבה ומילוי, רואים מה להגדיר בתוכנת החיתוך, ומורידים. שומרים בספרייה, בענן, בלי כניסה.</li>
   </ol>
   <p class="sub">משקל וזמן הם הערכה, לא חישוב של תוכנת חיתוך. המשקל: קליפה של 1.2 מ"מ במשקל מלא, והפנים לפי אחוז המילוי.</p>
   <form method="dialog"><button class="btn primary">הבנתי</button></form>
