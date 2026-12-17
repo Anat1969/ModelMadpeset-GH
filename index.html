@@ -276,6 +276,7 @@
       <header class="panel-h">
         <h2>ספרייה</h2>
         <div class="lib-acts">
+          <button class="btn small primary" id="uploadBtn" title="העלאת קבצים ישירות לספרייה הנבחרת. אפשר גם לגרור לכאן">העלאה לספרייה</button>
           <button class="btn small" id="saveBtn" disabled title="שמירת הקובץ הפתוח בספרייה הנבחרת">שמירה בספרייה</button>
           <button class="btn small ghost" id="newFolderBtn">ספרייה חדשה</button>
         </div>
@@ -288,6 +289,7 @@
 </main>
 
 <input type="file" id="fileInput" accept=".stl,.3mf,.obj,.ply" hidden>
+<input type="file" id="libInput" accept=".stl,.3mf,.obj,.ply" multiple hidden>
 <input type="file" id="imgInput" accept="image/*" hidden>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 

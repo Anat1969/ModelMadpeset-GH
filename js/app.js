@@ -3,7 +3,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { analyze, estimate } from "./analyze.js";
 import { Library, BUILTIN, TOPICS, topicOf, belongs, fileTopics, topicName } from "./library.js";
 
-const VERSION = "1.7 · 07.12.2026";
+const VERSION = "1.8 · 17.12.2026";
 const $ = (id) => document.getElementById(id);
 const fmt = (x, d = 1) => Number(x).toLocaleString("he-IL", { maximumFractionDigits: d, minimumFractionDigits: d });
 
@@ -452,6 +452,56 @@ $("newFolderBtn").addEventListener("click", async () => {
     refreshLibrary();
   } catch (err) { toast(`לא נוצרה: ${err.message}`, 5000); }
 });
+const metaOf = (s) => ({
+  size: s.size.map((x) => +x.toFixed(2)), triangles: s.triangles,
+  watertight: s.open === 0 && s.nonManifold === 0, volume_cm3: +(Math.abs(s.volume) / 1000).toFixed(2),
+});
+
+// העלאה ישירה לספרייה: כפתור, או גרירה לאזור הספרייה או על תיקייה מסוימת
+async function uploadToFolder(fileList, targetId) {
+  let target = targetId || folderId;
+  if (target === BUILTIN) target = folderList.find((f) => !f.builtin)?.id;
+  if (!target) return toast("צרי ספרייה קודם", 3000);
+  const fname = folderList.find((f) => f.id === target)?.name;
+  const files = [...fileList];
+  const ok = files.filter((f) => formatOf(f.name));
+  if (!ok.length) return toast("הקבצים צריכים להיות STL, 3MF, OBJ או PLY", 4000);
+  let done = 0, failed = 0;
+  for (const file of ok) {
+    try {
+      toast(`מעלה ל"${fname}": ${done + 1} מתוך ${ok.length}…`, 0);
+      const format = formatOf(file.name), buf = await file.arrayBuffer();
+      const meta = metaOf(analyze(place(await parse(buf, format))));
+      await lib.save(target, file.name.replace(/\.[^.]+$/, ""), format, buf, meta);
+      done++;
+    } catch (err) { failed++; console.error(file.name, err); }
+  }
+  folderId = target;
+  await refreshLibrary();
+  const skipped = files.length - ok.length;
+  toast(`הועלו ${done} קבצים ל"${fname}"${failed ? `. נכשלו ${failed}` : ""}${skipped ? `. דולגו ${skipped} שאינם קבצי מודל` : ""}`, 4500);
+}
+$("uploadBtn").addEventListener("click", () => $("libInput").click());
+$("libInput").addEventListener("change", (e) => { if (e.target.files.length) uploadToFolder(e.target.files); e.target.value = ""; });
+const libEl = $("library");
+const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes("Files");
+libEl.addEventListener("dragover", (e) => {
+  if (!hasFiles(e)) return;
+  e.preventDefault(); libEl.classList.add("over");
+  document.querySelectorAll(".folder.over").forEach((x) => x.classList.remove("over"));
+  e.target.closest?.(".folder")?.classList.add("over");
+});
+libEl.addEventListener("dragleave", (e) => { if (!libEl.contains(e.relatedTarget)) { libEl.classList.remove("over"); document.querySelectorAll(".folder.over").forEach((x) => x.classList.remove("over")); } });
+libEl.addEventListener("drop", (e) => {
+  if (!hasFiles(e)) return;
+  e.preventDefault(); e.stopPropagation();
+  const b = e.target.closest?.(".folder");
+  libEl.classList.remove("over"); document.querySelectorAll(".folder.over").forEach((x) => x.classList.remove("over"));
+  uploadToFolder(e.dataTransfer.files, b?.dataset.id);
+});
+// למנוע מהדפדפן לפתוח את הקובץ בטעות כשמפספסים את היעד
+["dragover", "drop"].forEach((t) => window.addEventListener(t, (e) => { if (hasFiles(e)) e.preventDefault(); }));
+
 // ספרייה חדשה: כל קובץ שמתאים לנושא שלה ועדיין יושב בספרייה בלי נושא, עובר אליה
 async function sortInto(id, name) {
   const folders = await lib.folders();
@@ -484,8 +534,7 @@ $("saveBtn").addEventListener("click", async () => {
     $("saveBtn").disabled = true;
     toast(`שומר ב"${fname}"…`, 0);
     const meta = {
-      size: stats.size.map((x) => +x.toFixed(2)), triangles: stats.triangles,
-      watertight: stats.open === 0 && stats.nonManifold === 0, volume_cm3: +(Math.abs(stats.volume) / 1000).toFixed(2),
+      ...metaOf(stats),
       ...(topic ? { topic } : {}), ...(current.design ? { design: current.design } : {}),
     };
     const id = await lib.save(target, current.name, current.format, current.buffer, meta);
