@@ -576,7 +576,7 @@ $("plateBtn").addEventListener("click", () => {
   toast("מסמנים חלקים בספרייה, וכותבים כמה מכל אחד", 4000);
 });
 $("arrangeBtn").addEventListener("click", async () => {
-  const p = printer(), GAP = 5, MARGIN = 6;
+  const p = printer(), GAP = 8, MARGIN = 15;
   try {
     $("arrangeBtn").disabled = true;
     toast("מסדר על הפלטה…", 0);
