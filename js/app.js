@@ -49,11 +49,12 @@ solidMat.onBeforeCompile = (sh) => {
     .replace("#include <common>", `#include <common>
 varying float vZ; uniform float zMin; uniform float zMax; uniform float heightMode;
 vec3 ramp(float t){
-  vec3 c0=vec3(.42,.60,.62), c1=vec3(.55,.70,.47), c2=vec3(.86,.80,.52), c3=vec3(.66,.50,.36), c4=vec3(.96,.95,.93);
-  if(t<.25) return mix(c0,c1,t/.25);
-  if(t<.5) return mix(c1,c2,(t-.25)/.25);
-  if(t<.78) return mix(c2,c3,(t-.5)/.28);
-  return mix(c3,c4,(t-.78)/.22);
+  // מכהה לבהיר: הבהירות עולה עם הגובה בלי נסיגה (L* 22, 33, 53, 69, 87, 98)
+  vec3 c[6];
+  c[0]=vec3(.122,.208,.329); c[1]=vec3(.141,.341,.310); c[2]=vec3(.361,.541,.290);
+  c[3]=vec3(.761,.655,.353); c[4]=vec3(.918,.851,.659); c[5]=vec3(.984,.973,.941);
+  float x=clamp(t,0.,1.)*5.; int i=int(min(floor(x),4.));
+  return pow(mix(c[i],c[i+1],x-float(i)), vec3(2.2));
 }`)
     .replace("#include <color_fragment>", `#include <color_fragment>
 if(heightMode>.5){ diffuseColor.rgb = ramp(clamp((vZ-zMin)/max(zMax-zMin,1e-3),0.,1.)); }`);
@@ -328,8 +329,9 @@ function renderPrint(r) {
 function renderLegend() {
   const h = $("colorMode").dataset.mode === "height";
   $("legend").innerHTML = (h ? `<div><b>צבע לפי גובה ההדפסה</b></div>
-    <div class="ramp" style="background:linear-gradient(to left,#6b999e,#8cb378,#dbcc85,#a8805c,#f5f2ed)"></div>
-    <div class="row"><span>0 מ"מ</span><span>${fmt(stats.size[2])} מ"מ</span></div>` : `<div><b>צבע אחיד</b>: כמו פילמנט אחד</div>`)
+    <div class="ramp" style="background:linear-gradient(to left,#1f3554,#24574f,#5c8a4a,#c2a75a,#ead9a8,#fbf8f0)"></div>
+    <div class="row"><span>0 מ"מ</span><span>${fmt(stats.size[2])} מ"מ</span></div>
+    <div class="row"><span>נמוך: כהה</span><span>גבוה: בהיר</span></div>` : `<div><b>צבע אחיד</b>: כמו פילמנט אחד</div>`)
     + `<div class="cutkey"><i></i>כתום: החתך בשכבה הנבחרת</div>`;
 }
 $("colorMode").addEventListener("click", (e) => {
