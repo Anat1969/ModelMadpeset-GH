@@ -120,7 +120,7 @@ export class Library {
   async files(folderId) {
     if (folderId === BUILTIN) {
       return this.builtin.files.map((f) => ({
-        id: `builtin:${f.file}`, name: f.name, note: f.note, format: "stl", builtin: true, url: `models/${f.file}`,
+        id: `builtin:${f.file}`, name: f.name, note: f.note, format: (/\.(stl|3mf|obj|ply)$/i.exec(f.file)?.[1] || "stl").toLowerCase(), builtin: true, url: `models/${f.file}`,
       }));
     }
     return (await this.allFiles()).filter((f) => f.folder_id === folderId);
