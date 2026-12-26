@@ -119,3 +119,17 @@ python3 topo/build_israel.py borders   # 1:2,000,000, ישר, למשטח של 22
 ```bash
 python3 topo/to_3mf.py models/eretz-mini-terraced.stl "ארץ ישראל, מיניאטורה"
 ```
+
+## הגרסה החלקה
+**המסקנה:** למשטח חלק מדפיסים את התבליט הרציף ברשת צפופה, ולא את גרסת השכבות.
+
+1. **המתאר:** שיני המתאר הן ברוחב תא. כשהתא קטן מרוחב הנחיר (0.4 מ"מ), המדפסת מחליקה אותן. לכן 0.25 מ"מ במפה הראשית ו-0.1 מ"מ במיניאטורה.
+2. **פני השטח:** גובה כל קודקוד הוא ממוצע התאים שסביבו, ולכן המשטח רציף.
+3. **מה שנשאר:** קווי שכבה, בעיקר במדרונות מתונים. מקטינים אותם בשכבה של 0.08 עד 0.12 מ"מ ובגובה שכבה משתנה.
+4. **נשמר רק ה-3MF:** ה-STL של המפה הראשית שוקל 50 MB, והמחולל יוצר אותו מחדש.
+
+```bash
+python3 topo/build_israel.py borders --scale 1350000 --rotate -34.5 --name eretz-smooth --cell 0.25
+python3 topo/build_israel.py borders --scale 13500000 --rotate -34.5 --name eretz-mini-smooth --cell 0.1 --k 0.001 --base 0.6 --contour 200
+python3 topo/to_3mf.py models/eretz-smooth-relief.stl "ארץ ישראל, תבליט חלק"
+```
