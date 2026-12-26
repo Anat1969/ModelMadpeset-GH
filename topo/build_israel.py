@@ -423,7 +423,7 @@ def main_masked(region, h, mask, added, g):
     hm = h[mask]
     meta = dict(name=name, region=region, borders="Natural Earth 10m admin 0 (%s)" % ", ".join(REGIONS[region]),
                 source="AWS Terrain Tiles (Terrarium, SRTM/ETOPO1), zoom %d" % ZOOM, bbox=BBOX,
-                scale=f"1:{SCALE:,}", cell_mm=CELL_MM, mm_per_100m=K_MM_PER_M * 100,
+                scale=f"1:{SCALE:,}", cell_mm=CELL_MM, mm_per_100m=round(K_MM_PER_M * 100, 4), contour_m=CONTOUR_M,
                 vertical_exaggeration=K_MM_PER_M * SCALE / 1000, base_mm=BASE_MM,
                 h_min_m=float(hm.min()), h_max_m=float(hm.max()), area_km2=int(mask.sum() * g["cell_km"] ** 2),
                 mask_cells_added=added)
@@ -439,7 +439,7 @@ def main_masked(region, h, mask, added, g):
     z, fixed = fix_saddles(z)
     meta["saddle_cells_raised"] = fixed
     t = rotate(mesh_terraced(z))
-    meta["terraced_triangles"] = write_stl(OUT / f"{out}-terraced.stl", t, f"{out} terraced 100m")
+    meta["terraced_triangles"] = write_stl(OUT / f"{out}-terraced.stl", t, f"{out} terraced {CONTOUR_M}m")
     meta["terrace_count"] = len(set(np.round(z[z > 0], 2).tolist()))
     meta["footprint_mm"] = [round(float(np.ptp(t[..., 0])), 1), round(float(np.ptp(t[..., 1])), 1)]
     (OUT / f"{out}.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2))
@@ -453,6 +453,11 @@ if __name__ == "__main__":
     ap.add_argument("--scale", type=int, default=SCALE, help="המכנה של קנה המידה, למשל 1350000")
     ap.add_argument("--rotate", type=float, default=0.0, help="סיבוב על הפלטה במעלות, למשל -34.5")
     ap.add_argument("--name", default=None, help="שם קובצי הפלט")
+    ap.add_argument("--cell", type=float, default=CELL_MM, help="רשת הדגימה במ\"מ")
+    ap.add_argument("--k", type=float, default=K_MM_PER_M, help="מ\"מ גובה לכל מטר, למשל 0.001")
+    ap.add_argument("--base", type=float, default=BASE_MM, help="עובי הבסיס במ\"מ")
+    ap.add_argument("--contour", type=int, default=CONTOUR_M, help="מרווח המדרגות במטרים")
     a = ap.parse_args()
     SCALE, ROTATE_DEG, OUT_NAME = a.scale, a.rotate, a.name
+    CELL_MM, K_MM_PER_M, BASE_MM, CONTOUR_M = a.cell, a.k, a.base, a.contour
     main(a.region)
