@@ -5,7 +5,7 @@ import { advise, mateFit } from "./advisor.js";
 import { pack } from "./pack.js";
 import { Library, BUILTIN, TOPICS, topicOf, belongs, fileTopics, topicName, groupKey, versionOf, groupVersions, matches } from "./library.js";
 
-const VERSION = "2.0 · 02.01.2027";
+const VERSION = "2.0.1 · 02.01.2027";
 const $ = (id) => document.getElementById(id);
 const fmt = (x, d = 1) => Number(x).toLocaleString("he-IL", { maximumFractionDigits: d, minimumFractionDigits: d });
 const int = (x) => Math.round(x).toLocaleString("he-IL");
@@ -1122,6 +1122,7 @@ function setStage(s, tab) {
   });
   document.querySelector(".side").scrollTop = 0;
   if (s === "create") return openMaker(tab);
+  if (s === "library" && folderList.length) renderLibrary(); // תמונות ותוצאות שהתעדכנו בזמן הבדיקה
   if (new URLSearchParams(location.search).get("make")) history.replaceState(null, "", current?.libId ? `?file=${encodeURIComponent(current.libId)}` : "./");
 }
 $("stages").addEventListener("click", (e) => { const b = e.target.closest("[data-stage]"); if (b) setStage(b.dataset.stage); });
