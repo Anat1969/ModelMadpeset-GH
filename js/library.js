@@ -81,9 +81,28 @@ async function tx(store, mode, fn) {
 }
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random());
 
+// ---------- גרסאות ----------
+// קובץ שנשמר שוב אחרי שינוי הוא גרסה חדשה של אותו מודל. כל הגרסאות חולקות meta.vgroup (המזהה של הגרסה הראשונה).
+export const groupKey = (f) => f.meta?.vgroup || f.id;
+export const versionOf = (f) => f.meta?.version || 1;
+// מקבץ רשימת קבצים: לכל מודל שורה אחת, של הגרסה האחרונה, ומתחתיה כל הגרסאות
+export function groupVersions(files) {
+  const map = new Map();
+  for (const f of files) { const k = groupKey(f); if (!map.has(k)) map.set(k, []); map.get(k).push(f); }
+  return [...map.values()].map((list) => {
+    list.sort((a, b) => versionOf(b) - versionOf(a) || (a.created_at < b.created_at ? 1 : -1));
+    return { head: list[0], versions: list };
+  });
+}
+// חיפוש: כל המילים צריכות להופיע, בשם, בהערה, במקור, בנושא או בתיקייה
+export function matches(f, query, folderName = "") {
+  const hay = `${f.name} ${f.note || ""} ${f.meta?.source?.label || ""} ${f.meta?.source?.url || ""} ${f.meta?.vnote || ""} ${fileTopics(f).map(topicName).join(" ")} ${folderName} ${f.format}`.toLowerCase();
+  return String(query).toLowerCase().split(/\s+/).filter(Boolean).every((w) => hay.includes(w));
+}
+
 // ---------- ממשק אחיד ----------
 export class Library {
-  constructor() { this.mode = "checking"; }
+  constructor() { this.mode = "checking"; this.builtins = []; }
 
   async init() {
     try {
@@ -94,20 +113,40 @@ export class Library {
       const n = await tx("folders", "readonly", (s) => s.count());
       if (!n) await tx("folders", "readwrite", (s) => s.put({ id: uid(), name: "כללי", sort: 1 }));
     }
-    try { this.builtin = await (await fetch("models/index.json")).json(); } catch { this.builtin = null; }
+    try {
+      const j = await (await fetch("models/index.json")).json();
+      this.builtin = j;
+      this.builtins = [{ id: BUILTIN, folder: j.folder, files: j.files }, ...(j.folders || []).map((x) => ({ id: `${BUILTIN}-${x.id}`, folder: x.folder, files: x.files }))];
+    } catch { this.builtin = null; this.builtins = []; }
     return this.mode;
   }
 
-  async folders() {
-    const list = this.mode === "cloud"
-      ? await rest("madpeset_folders?select=id,name,sort&order=sort,created_at")
-      : (await tx("folders", "readonly", (s) => s.getAll())).sort((a, b) => a.sort - b.sort);
-    const files = await this.allFiles();
-    const count = (id) => files.filter((f) => f.folder_id === id).length;
-    const out = list.map((f) => ({ ...f, count: count(f.id) }));
-    if (this.builtin) out.unshift({ id: BUILTIN, name: this.builtin.folder, builtin: true, count: this.builtin.files.length });
-    return out;
+  builtinFiles(folderId) {
+    return this.builtins.filter((b) => !folderId || b.id === folderId).flatMap((b) => b.files.map((f) => ({
+      id: `builtin:${f.file}`, folder_id: b.id, name: f.name, note: f.note, builtin: true, url: `models/${f.file}`,
+      format: (/\.(stl|3mf|obj|ply)$/i.exec(f.file)?.[1] || "stl").toLowerCase(),
+      meta: { source: { kind: "builtin", label: `ספרייה מובנית: ${b.folder}` }, ...(f.size ? { size: f.size } : {}) },
+    })));
   }
+
+  async folderRows() {
+    return this.mode === "cloud"
+      ? rest("madpeset_folders?select=id,name,sort&order=sort,created_at")
+      : (await tx("folders", "readonly", (s) => s.getAll())).sort((a, b) => a.sort - b.sort);
+  }
+
+  // קריאה אחת לכל הספרייה: תיקיות וקבצים יחד
+  async snapshot() {
+    const [rows, files] = await Promise.all([this.folderRows(), this.allFiles()]);
+    const count = (id) => new Set(files.filter((f) => f.folder_id === id).map(groupKey)).size;
+    const folders = [
+      ...this.builtins.map((b) => ({ id: b.id, name: b.folder, builtin: true, count: b.files.length })),
+      ...rows.map((f) => ({ ...f, count: count(f.id) })),
+    ];
+    return { folders, files: [...this.builtinFiles(), ...files] };
+  }
+
+  async folders() { return (await this.snapshot()).folders; }
 
   async allFiles() {
     if (this.mode === "cloud") {
@@ -118,11 +157,7 @@ export class Library {
   }
 
   async files(folderId) {
-    if (folderId === BUILTIN) {
-      return this.builtin.files.map((f) => ({
-        id: `builtin:${f.file}`, name: f.name, note: f.note, format: (/\.(stl|3mf|obj|ply)$/i.exec(f.file)?.[1] || "stl").toLowerCase(), builtin: true, url: `models/${f.file}`,
-      }));
-    }
+    if (String(folderId).startsWith(BUILTIN)) return this.builtinFiles(folderId);
     return (await this.allFiles()).filter((f) => f.folder_id === folderId);
   }
 
@@ -138,7 +173,7 @@ export class Library {
   }
 
   async save(folderId, name, format, buffer, meta) {
-    if (folderId === BUILTIN) throw new Error("זו ספרייה מובנית. בחרי ספרייה אחרת לשמירה");
+    if (String(folderId).startsWith(BUILTIN)) throw new Error("זו תיקייה מובנית. בוחרים תיקייה אחרת לשמירה");
     if (this.mode === "cloud") {
       const s = await api({ action: "sign", folder_id: folderId, name, format, size: buffer.byteLength });
       const up = await fetch(`${URL_}/storage/v1/object/upload/sign/${BUCKET}/${s.path}?token=${encodeURIComponent(s.token)}`, {
@@ -175,8 +210,53 @@ export class Library {
     await tx("files", "readwrite", (s) => s.put({ ...f, folder_id: folderId }));
   }
 
+
+  // עדכון חלקי של המטא: מקור, גרסה, תמונה ממוזערת
+  async patchMeta(id, patch) {
+    if (this.mode === "cloud") return api({ action: "file_meta", id, meta: patch });
+    const f = await tx("files", "readonly", (s) => s.get(id));
+    await tx("files", "readwrite", (s) => s.put({ ...f, meta: { ...(f.meta || {}), ...patch } }));
+  }
+
+  async setNote(id, note) {
+    if (this.mode === "cloud") return api({ action: "file_note", id, note });
+    const f = await tx("files", "readonly", (s) => s.get(id));
+    await tx("files", "readwrite", (s) => s.put({ ...f, note }));
+  }
+
+  // מחיקה בענן היא רכה, ולכן אפשר לבטל אותה. במכשיר שומרים את הרשומה בצד עד לביטול
   async deleteFile(id) {
     if (this.mode === "cloud") return api({ action: "file_delete", id });
+    const f = await tx("files", "readonly", (s) => s.get(id));
+    (this._trash ||= new Map()).set(id, f);
     await tx("files", "readwrite", (s) => s.delete(id));
+  }
+
+  async restoreFile(id) {
+    if (this.mode === "cloud") return api({ action: "file_restore", id });
+    const f = this._trash?.get(id);
+    if (f) await tx("files", "readwrite", (s) => s.put(f));
+  }
+
+  async renameFolder(id, name) {
+    if (this.mode === "cloud") return api({ action: "folder_rename", id, name });
+    const f = await tx("folders", "readonly", (s) => s.get(id));
+    await tx("folders", "readwrite", (s) => s.put({ ...f, name }));
+  }
+
+  async deleteFolder(id) {
+    if (this.mode === "cloud") return api({ action: "folder_delete", id });
+    const files = (await tx("files", "readonly", (s) => s.getAll())).filter((f) => f.folder_id === id);
+    const folder = await tx("folders", "readonly", (s) => s.get(id));
+    (this._trashFolders ||= new Map()).set(id, { folder, files });
+    for (const f of files) await tx("files", "readwrite", (s) => s.delete(f.id));
+    await tx("folders", "readwrite", (s) => s.delete(id));
+  }
+
+  async restoreFolder(id) {
+    if (this.mode === "cloud") return api({ action: "folder_restore", id });
+    const t = this._trashFolders?.get(id); if (!t) return;
+    await tx("folders", "readwrite", (s) => s.put(t.folder));
+    for (const f of t.files) await tx("files", "readwrite", (s) => s.put(f));
   }
 }

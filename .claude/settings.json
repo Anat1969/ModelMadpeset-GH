@@ -1,0 +1,35 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "curl -fsS https://raw.githubusercontent.com/Anat1969/Claude-GH/main/context/UPGRADE.md 2>/dev/null || echo \"סבב השדרוג: https://github.com/Anat1969/Claude-GH/blob/main/docs/upgrade-playbook.md\"; curl -fsS https://raw.githubusercontent.com/Anat1969/Claude-GH/main/tools/repo-health.sh 2>/dev/null | bash -s -- \"${CLAUDE_PROJECT_DIR:-.}\" 2>/dev/null; exit 0",
+            "timeout": 15
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"${TMPDIR:-/tmp}/anat-context-map.mjs\"; curl -fsS -o \"$f\" https://raw.githubusercontent.com/Anat1969/Claude-GH/main/tools/context-map.mjs && node \"$f\" code \"${CLAUDE_PROJECT_DIR:-.}\" 2>/dev/null && echo \"CODEMAP.md is ready in the repo root. Read it before opening source files. Report these numbers in the token-saving line at the end of the session.\"; exit 0",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"${TMPDIR:-/tmp}/anat-stop-gate.sh\"; curl -fsS -m 10 -o \"$f\" https://raw.githubusercontent.com/Anat1969/Claude-GH/main/tools/stop-gate.sh 2>/dev/null || exit 0; bash \"$f\"",
+            "timeout": 60
+          }
+        ]
+      }
+    ]
+  }
+}
