@@ -17,6 +17,26 @@
 </script>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<g id="i-iso"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z M12 12l8-4.5 M12 12v9 M12 12L4 7.5"/></g>
+<g id="i-top"><rect x="5" y="5" width="14" height="14" rx="1"/><path d="M12 9v6 M9.5 12.5L12 15l2.5-2.5"/></g>
+<g id="i-front"><rect x="4" y="7" width="16" height="10" rx="1"/><path d="M4 20h16"/></g>
+<g id="i-color"><path d="M4 17l8 4 8-4 M4 12l8 4 8-4 M12 3l8 4-8 4-8-4z"/></g>
+<g id="i-tilt"><path d="M5 19h14 M7 19l3-12 7 2-3 10"/><path d="M17 5a4 4 0 012 3"/></g>
+<g id="i-roll"><path d="M5 19h14 M8 19V8h8v11"/><path d="M5 6a5 5 0 014-2 M5 6V3.5 M5 6h2.5"/></g>
+<g id="i-spin"><path d="M19 12a7 7 0 11-2.6-5.4 M19 4v4h-4"/></g>
+<g id="i-best"><path d="M4 20h16 M12 4v10 M8 10l4 4 4-4"/></g>
+<g id="i-scale"><path d="M5 19L19 5 M13 5h6v6 M11 19H5v-6"/></g>
+<g id="i-fit"><path d="M4 9V4h5 M20 9V4h-5 M4 15v5h5 M20 15v5h-5"/><rect x="9" y="9" width="6" height="6"/></g>
+<g id="i-grid"><rect x="4" y="4" width="7" height="7"/><rect x="13" y="4" width="7" height="7"/><rect x="4" y="13" width="7" height="7"/><rect x="13" y="13" width="7" height="7"/></g>
+<g id="i-undo"><path d="M9 7L4 12l5 5 M4 12h10a6 6 0 010 12"/></g>
+<g id="i-reset"><path d="M5 12a7 7 0 102.6-5.4 M5 4v4h4"/></g>
+<g id="i-del"><path d="M5 7h14 M10 7V4h4v3 M7 7l1 13h8l1-13 M10 11v6 M14 11v6"/></g>
+<g id="i-dup"><rect x="8" y="8" width="12" height="12" rx="1"/><path d="M16 8V4H4v12h4"/></g>
+<g id="i-solo"><circle cx="12" cy="12" r="3"/><path d="M12 3v4 M12 17v4 M3 12h4 M17 12h4"/></g>
+<g id="i-dl"><path d="M12 4v11 M7 11l5 5 5-5 M5 20h14"/></g>
+<g id="i-x"><path d="M6 6l12 12 M18 6L6 18"/></g>
+</defs></svg>
 <header class="bar">
   <a class="brand" href="./" title="חזרה לבית">מדפסת<span>בקרה לפני הדפסה</span></a>
   <nav class="stages" id="stages" aria-label="שלבי העבודה">
@@ -34,6 +54,7 @@
       <button data-act="open">פתיחת קובץ מהמחשב</button>
       <button data-act="make">יצירה מתמונה</button>
       <button data-act="download">הורדת הקובץ הפתוח</button>
+      <button data-act="close">סגירת המודל</button>
       <button data-act="shot">שמירת תמונה של התצוגה</button>
       <button data-act="about">איך זה עובד</button>
       <div class="ver">גרסה <span id="ver"></span></div>
@@ -44,7 +65,23 @@
 <main class="layout">
   <section class="stage" id="stage">
     <canvas id="view"></canvas>
-    <div class="file-chip" id="fileTitle" hidden></div>
+    <div class="deck" id="deck" hidden>
+      <div class="deck-title">
+        <div class="dt-name"><b id="fileTitle"></b><span id="fileMeta"></span></div>
+        <div class="dt-acts">
+          <button class="btn small primary" id="saveBtn" disabled title="שמירה בספרייה, בענן. קובץ שמור שהשתנה נשמר כגרסה חדשה">שמירה</button>
+          <button class="btn small" id="dlTop" title="הורדת הקובץ כמו שהוא עכשיו בתצוגה">הורדה</button>
+          <button class="btn small ghost" id="closeBtn" title="סגירת המודל וחזרה למסך הפתיחה. הקובץ בספרייה לא נמחק">סגירה</button>
+        </div>
+      </div>
+      <div class="ribbon" id="ribbon" role="toolbar" aria-label="כלים למודל">
+        <div class="rg"><small>מבט</small><div><button class="tool" data-tool="view-iso" title="מבט אלכסוני על כל המודל" data-view="iso"><svg viewBox="0 0 24 24"><use href="#i-iso"/></svg><span>אלכסוני</span></button><button class="tool" data-tool="view-top" title="מבט מלמעלה: מה יושב על הפלטה" data-view="top"><svg viewBox="0 0 24 24"><use href="#i-top"/></svg><span>מלמעלה</span></button><button class="tool" data-tool="view-front" title="מבט מהחזית: גובה ותליות" data-view="front"><svg viewBox="0 0 24 24"><use href="#i-front"/></svg><span>מהחזית</span></button><button class="tool" id="colorMode" data-mode="height" title="מחליף בין צבע לפי גובה ההדפסה לבין צבע אחיד, כמו פילמנט אחד"><svg viewBox="0 0 24 24"><use href="#i-color"/></svg><span>צבע: גובה</span></button></div></div>
+        <div class="rg"><small>הנחה על המשטח</small><div><button class="tool" data-tool="rot-x" title="מטה את המודל 90° קדימה: מה שהיה מאחור יורד למשטח"><svg viewBox="0 0 24 24"><use href="#i-tilt"/></svg><span>קדימה</span></button><button class="tool" data-tool="rot-y" title="מטה את המודל 90° הצידה"><svg viewBox="0 0 24 24"><use href="#i-roll"/></svg><span>הצידה</span></button><button class="tool" data-tool="rot-z" title="מסובב 90° על המשטח, בלי לשנות מה למטה"><svg viewBox="0 0 24 24"><use href="#i-spin"/></svg><span>סיבוב</span></button><button class="tool" data-tool="best" title="בוחר את ההנחה שדורשת הכי מעט תמיכות, מבין שש ההנחות הישרות"><svg viewBox="0 0 24 24"><use href="#i-best"/></svg><span>מיטבית</span></button></div></div>
+        <div class="rg"><small>גודל</small><div><label class="tool num" title="קנה מידה באחוזים. מקלידים מספר ולוחצים Enter"><input type="number" id="scalePct" min="1" max="1000" value="100" aria-label="קנה מידה באחוזים"><span>אחוזים</span></label><button class="tool" data-tool="fit" title="מקטין את המודל בדיוק עד שהוא נכנס למדפסת שנבחרה"><svg viewBox="0 0 24 24"><use href="#i-fit"/></svg><span>התאמה</span></button></div></div>
+        <div class="rg"><small>חלקים</small><div><button class="tool" data-tool="arrange" title="מסדר את כל החלקים על הפלטה, ברווח של 8 מ&quot;מ"><svg viewBox="0 0 24 24"><use href="#i-grid"/></svg><span>סידור</span></button></div></div>
+        <div class="rg"><small>עריכה</small><div><button class="tool" data-tool="undo" title="מבטל את הפעולה האחרונה (Ctrl+Z)" disabled><svg viewBox="0 0 24 24"><use href="#i-undo"/></svg><span>ביטול</span></button><button class="tool" data-tool="reset" title="מחזיר את המודל למצב שבו נפתח" disabled><svg viewBox="0 0 24 24"><use href="#i-reset"/></svg><span>איפוס</span></button></div></div>
+      </div>
+    </div>
     <div class="drop" id="drop">
       <div class="drop-card">
         <h1>שלוש דרכים להגיע <mark>לפלטה</mark></h1>
@@ -66,20 +103,17 @@
             <button class="btn" id="plateBtn">סידור על פלטה</button>
           </section>
         </div>
-        <p class="peek">רק להציץ? <button class="link" id="demoBtn">דוגמה: מפת ארץ ישראל</button></p>
+        <p class="peek">רק להציץ? <button class="link" id="demoBtn">דוגמה: מפת ארץ ישראל</button> <button class="link" id="demoChess">דוגמה: כלי שחמט בשני חלקים</button></p>
       </div>
     </div>
-    <div class="hud" id="hud" hidden>
-      <div class="legend" id="legend"></div>
-      <div class="views">
-        <button class="chip" data-view="iso">מבט אלכסוני</button>
-        <button class="chip" data-view="top">מלמעלה</button>
-        <button class="chip" data-view="front">מהחזית</button>
-        <button class="chip" id="colorMode" data-mode="height">צבע: גובה</button>
-      </div>
+    <div class="issue" id="issue" hidden><i></i><span id="issueTxt"></span><button class="link" id="issueClear">הסתרה</button></div>
+    <div class="selbar" id="selbar" hidden>
+      <div class="sel-info"><b id="selName"></b><span id="selDims"></span></div>
+      <div class="sel-acts"><button class="tool" data-tool="sel-del" title="מוחק את החלקים שנבחרו מהמודל (Delete). אפשר לבטל"><svg viewBox="0 0 24 24"><use href="#i-del"/></svg><span>מחיקה</span></button><button class="tool" data-tool="sel-dup" title="מוסיף עותק של החלק ומסדר מחדש על הפלטה"><svg viewBox="0 0 24 24"><use href="#i-dup"/></svg><span>שכפול</span></button><button class="tool" data-tool="sel-solo" title="משאיר בתצוגה רק את החלקים שנבחרו, לבדיקה בנפרד"><svg viewBox="0 0 24 24"><use href="#i-solo"/></svg><span>רק החלק</span></button><button class="tool" data-tool="sel-dl" title="מוריד רק את החלקים שנבחרו, כקובץ STL"><svg viewBox="0 0 24 24"><use href="#i-dl"/></svg><span>הורדה</span></button><button class="tool" data-tool="sel-clear" title="מבטל את הבחירה (Esc)"><svg viewBox="0 0 24 24"><use href="#i-x"/></svg><span>שחרור</span></button></div>
     </div>
+    <div class="legend" id="legend" hidden></div>
     <div class="layers" id="layers" hidden>
-      <button class="sq play" id="playBtn" title="הדמיית הדפסה">
+      <button class="sq play" id="playBtn" title="הדמיית הדפסה: המודל נבנה שכבה אחרי שכבה">
         <svg viewBox="0 0 24 24" width="20" height="20"><path d="M7 5l12 7-12 7z" fill="currentColor"/></svg>
       </button>
       <input type="range" id="layerRange" min="1" max="100" value="100" aria-label="שכבה">
@@ -240,14 +274,16 @@
     </section>
 
     <section class="panel" id="checks">
-      <header class="panel-h">
-        <h2 id="verdict">בקרה</h2>
+      <header class="verdict-h" id="verdictBox">
+        <i class="light" aria-hidden="true"></i>
+        <div><h2 id="verdict">בדיקה</h2><p id="verdictSub">חמש שאלות לפני שמדפיסים</p></div>
       </header>
+      <div class="keynums" id="keyNums" hidden></div>
       <div class="empty-stage" id="checksEmpty">
         <p>הבדיקות יופיעו כאן אחרי שנפתח קובץ.</p>
         <div class="drop-acts"><button class="btn primary" data-go="open">פתיחת קובץ</button><button class="btn" data-go="create">יצירה מתמונה</button><button class="btn" data-go="library">מהספרייה</button></div>
       </div>
-      <ol class="checks" id="checkList"></ol>
+      <div class="checks" id="checkList"></div>
       <div class="next" id="checkNext" hidden><span id="checkNextTxt"></span><button class="btn primary" data-go="print">להדפסה</button></div>
     </section>
 
@@ -287,22 +323,31 @@
       <header class="panel-h">
         <h2>ספרייה</h2>
         <div class="lib-acts">
-          <button class="btn small primary" id="uploadBtn" title="העלאת קבצים ישירות לספרייה הנבחרת. אפשר גם לגרור לכאן">העלאה לספרייה</button>
-          <button class="btn small" id="saveBtn" disabled title="שמירת הקובץ הפתוח בספרייה הנבחרת">שמירה בספרייה</button>
-          <button class="btn small ghost" id="newFolderBtn">ספרייה חדשה</button>
+          <button class="btn small primary" id="uploadBtn" title="העלאת קבצים ישירות לתיקייה הנבחרת. אפשר גם לגרור לכאן. קובץ עם שם שכבר קיים בתיקייה נשמר כגרסה חדשה שלו">העלאה</button>
+          <button class="btn small" id="newFolderBtn" title="תיקייה חדשה. קבצים שמתאימים לנושא שלה יעברו אליה">תיקייה חדשה</button>
         </div>
       </header>
+      <div class="lib-find">
+        <input type="search" id="libSearch" placeholder="חיפוש בכל התיקיות: שם, נושא, מקור או הערה" aria-label="חיפוש בספרייה">
+        <select id="libSort" aria-label="מיון" title="סדר הקבצים ברשימה">
+          <option value="new">החדש קודם</option>
+          <option value="name">לפי שם</option>
+          <option value="big">הגדול קודם</option>
+          <option value="state">בעיות קודם</option>
+        </select>
+      </div>
+      <div class="topics" id="topics" aria-label="נושאים"></div>
+      <div class="folders" id="folders"></div>
+      <div class="folder-bar" id="folderBar"></div>
       <div class="platebar" id="platebar">
-        <p class="hint" id="plateHint">לסידור כמה חלקים על פלטה אחת: מסמנים אותם, וכותבים כמה מכל אחד.</p>
+        <p class="hint" id="plateHint">לסידור כמה חלקים על פלטה אחת: מסמנים אותם בתיבה שמימין, וכותבים כמה מכל אחד.</p>
         <div class="plate-go" id="plateGo" hidden>
           <span id="plateSum"></span>
           <select id="platePrinter" aria-label="מדפסת לסידור"></select>
           <button class="btn small primary" id="arrangeBtn">סידור על הפלטה</button>
-          <button class="btn small ghost" id="clearSel">ניקוי</button>
+          <button class="btn small ghost" id="clearSel">ניקוי הסימון</button>
         </div>
       </div>
-      <div class="topics" id="topics" aria-label="נושאים"></div>
-      <div class="folders" id="folders"></div>
       <ul class="files" id="files"></ul>
     </section>
   </aside>
@@ -317,13 +362,15 @@
   <h2>איך זה עובד</h2>
   <p class="sub">שלוש דרכים להתחיל, ותמיד אותו סדר: יצירה, בדיקה, הדפסה.</p>
   <ol>
-    <li><b>יש לי קובץ:</b> גוררים, מדביקים או בוחרים. הוא נעמד על משטח המדפסת, והבקרה בודקת <b>מידות, אטימות, כיוון פאות, מגע עם המשטח ותליות</b>. לכל בדיקה כתוב איך נבדקה.</li>
-    <li><b>אין לי קובץ:</b> "יצירה מתמונה" בונה אותו בדפדפן: חנוכיית בתים לפי מידות מהתמונה, תבליט או ליטופן, או צללית. הקובץ נפתח ישר בבדיקה.</li>
-    <li><b>יש לי כמה חלקים:</b> בספרייה מסמנים חלקים וכמה מכל אחד, והם מסתדרים על פלטה אחת לפי המדפסת. מקבלים קובץ אחד, ובודקים אותו כמו כל קובץ.</li>
+    <li><b>פותחים קובץ:</b> גוררים, מדביקים או בוחרים. הוא נעמד על משטח המדפסת.</li>
+    <li><b>העוזר עונה על חמש שאלות:</b> יודפס בכלל, יחזיק עד הסוף, כמה זמן וחומר, איך ייראה, ואיך יתחבר. לכל בדיקה יש <b>למה</b>, <b>מה לעשות</b> ו<b>איך נבדק</b>.</li>
+    <li><b>"הצגה על המודל"</b> צובעת באדום את המקום המדויק של הבעיה. כפתור הפעולה שלצידה מתקן אותה.</li>
+    <li><b>כלים למודל</b> מעל התצוגה: מבט, הטיה וסיבוב, הנחה מיטבית, קנה מידה וסידור מחדש. <b>לוחצים על חלק</b> כדי לבחור אותו, ואז מוחקים, משכפלים או מורידים אותו לבד. Shift בוחר כמה חלקים.</li>
     <li><b>הסרגל למטה</b> חותך את המודל בגובה של כל שכבה. הכתום הוא מה שהמדפסת מניחה באותה שכבה.</li>
-    <li><b>בהדפסה</b> בוחרים מדפסת, שכבה ומילוי, רואים מה להגדיר בתוכנת החיתוך, ומורידים. שומרים בספרייה, בענן, בלי כניסה.</li>
+    <li><b>בספרייה:</b> חיפוש בכל התיקיות, מקור לכל קובץ, וגרסאות. קובץ שמור שהשתנה נשמר כגרסה חדשה, והקודמות נשארות.</li>
   </ol>
-  <p class="sub">משקל וזמן הם הערכה, לא חישוב של תוכנת חיתוך. המשקל: קליפה של 1.2 מ"מ במשקל מלא, והפנים לפי אחוז המילוי.</p>
+  <p class="sub"><b>בעכבר:</b> גרירה מסובבת, גלגלת מקרבת, לחיצה ימנית מזיזה. <b>במקלדת:</b> Delete מוחק חלק שנבחר, Esc מבטל בחירה, Ctrl+Z מבטל פעולה.</p>
+  <p class="sub">משקל, זמן והספים של הבדיקות הם הערכה לפי כללי אצבע של הדפסת PLA בנחיר 0.4. תוכנת החיתוך נותנת את המספר המדויק.</p>
   <form method="dialog"><button class="btn primary">הבנתי</button></form>
 </dialog>
 

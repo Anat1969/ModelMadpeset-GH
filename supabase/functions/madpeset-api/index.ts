@@ -11,6 +11,7 @@ const BUCKET = "madpeset-files";
 const FORMATS = ["stl", "3mf", "obj", "ply"];
 const MAX = 100 * 1024 * 1024;
 const uuid = /^[0-9a-f-]{36}$/;
+const META_MAX = 24000; // כולל תמונה ממוזערת של כמה ק"ב
 
 const json = (b: unknown, s = 200) =>
   new Response(JSON.stringify(b), { status: s, headers: { ...cors, "Content-Type": "application/json" } });
@@ -52,7 +53,7 @@ Deno.serve(async (req) => {
   if (a === "confirm") {
     const id = clean(b.id, 36);
     if (!uuid.test(id)) return json({ error: "מזהה לא תקין" }, 400);
-    const meta = typeof b.meta === "object" && b.meta && JSON.stringify(b.meta).length < 8000 ? b.meta : {};
+    const meta = typeof b.meta === "object" && b.meta && JSON.stringify(b.meta).length < META_MAX ? b.meta : {};
     const { data: f } = await db.from("madpeset_files").select("path").eq("id", id).single();
     if (!f) return json({ error: "לא נמצא" }, 404);
     const { data: list } = await db.storage.from(BUCKET).list("", { search: f.path });
@@ -85,6 +86,25 @@ Deno.serve(async (req) => {
       return db.from("madpeset_files").update({ folder_id: uuid.test(f) ? f : null }).eq("id", id);
     },
     file_delete: () => db.from("madpeset_files").update({ deleted_at: now }).eq("id", id),
+    // ביטול מחיקה: המחיקה רכה, ולכן מספיק לנקות את deleted_at
+    file_restore: () => db.from("madpeset_files").update({ deleted_at: null }).eq("id", id),
+    folder_restore: async () => {
+      const { data: f } = await db.from("madpeset_folders").select("deleted_at").eq("id", id).single();
+      if (!f?.deleted_at) return { error: null };
+      // רק הקבצים שנמחקו יחד עם התיקייה, לא קבצים שנמחקו בה קודם
+      await db.from("madpeset_files").update({ deleted_at: null }).eq("folder_id", id).eq("deleted_at", f.deleted_at);
+      return db.from("madpeset_folders").update({ deleted_at: null }).eq("id", id);
+    },
+    // עדכון חלקי של המטא: מקור הקובץ, גרסה, תמונה ממוזערת ותוצאת הבדיקה
+    file_meta: async () => {
+      const patch = b.meta;
+      if (typeof patch !== "object" || !patch || Array.isArray(patch)) return { error: { message: "מטא לא תקין" } };
+      const { data: f } = await db.from("madpeset_files").select("meta").eq("id", id).single();
+      if (!f) return { error: { message: "לא נמצא" } };
+      const meta = { ...(f.meta ?? {}), ...(patch as Record<string, unknown>) };
+      if (JSON.stringify(meta).length >= META_MAX) return { error: { message: "המטא גדול מדי" } };
+      return db.from("madpeset_files").update({ meta }).eq("id", id);
+    },
   };
   const op = ops[String(a)];
   if (!op) return json({ error: "פעולה לא מוכרת" }, 400);
